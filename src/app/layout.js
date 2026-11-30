@@ -1,9 +1,9 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "E-BATIK Pamekasan — Katalog & Pemesanan",
+  title: "Safiranaila Batik — Katalog & Pemesanan",
   description:
-    "Katalog dan pemesanan batik cap khas Pamekasan dengan kalkulator cuaca dan DP 50%.",
+    "Katalog dan pemesanan batik cap Safiranaila khas Pamekasan dengan kalkulator cuaca dan DP 50%.",
 };
 
 export default function RootLayout({ children }) {

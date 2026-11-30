@@ -8,7 +8,7 @@ import {
 } from "../services/batikApi";
 import WeatherCalculator from "../components/WeatherCalculator";
 import CheckoutForm from "../components/CheckoutForm";
-import AnalyticsChart from "../components/AnalyticsChart";
+import { readLocalProducts } from "../lib/localStore";
 
 export default function HomePage() {
   const [products, setProducts] = useState(FALLBACK_PRODUCTS);
@@ -20,6 +20,8 @@ export default function HomePage() {
   const [quantity, setQuantity] = useState(1);
   const [weatherCondition, setWeatherCondition] = useState("Cerah");
   const [isHydrated, setIsHydrated] = useState(false);
+  const [cartItems, setCartItems] = useState([]);
+  const [isCartOpen, setIsCartOpen] = useState(false);
 
   const handleWeatherChange = useCallback((weatherVal) => {
     setWeatherCondition(weatherVal);
@@ -47,6 +49,15 @@ export default function HomePage() {
       window.localStorage.getItem("safiranaila_quantity") || 1,
     );
     setQuantity(savedQty > 0 ? savedQty : 1);
+    const savedCartRaw = window.localStorage.getItem("safiranaila_cart");
+    if (savedCartRaw) {
+      try {
+        const parsedCart = JSON.parse(savedCartRaw);
+        if (Array.isArray(parsedCart)) setCartItems(parsedCart);
+      } catch {
+        setCartItems([]);
+      }
+    }
     setIsHydrated(true);
 
     async function loadInitialData() {
@@ -54,7 +65,13 @@ export default function HomePage() {
       setIsBackendOnline(online);
 
       const { products: fetchedList } = await fetchAllProducts();
-      setProducts(fetchedList);
+      const mergedProducts = new Map(
+        fetchedList.map((product) => [String(product.id_produk), product]),
+      );
+      readLocalProducts().forEach((product) => {
+        mergedProducts.set(String(product.id_produk), product);
+      });
+      setProducts([...mergedProducts.values()]);
     }
     loadInitialData();
   }, []);
@@ -80,6 +97,24 @@ export default function HomePage() {
     }
   };
 
+  const handleEstimateProductChange = (productId) => {
+    const product = products.find(
+      (item) => String(item.id_produk) === String(productId),
+    );
+    if (!product) {
+      handleCancelSelection();
+      return;
+    }
+
+    setSelectedProduct(product);
+    setQuantity(1);
+    window.localStorage.setItem(
+      "safiranaila_selected_product",
+      JSON.stringify(product),
+    );
+    window.localStorage.setItem("safiranaila_quantity", "1");
+  };
+
   // Pembatalan dari keranjang -> ID tetap di nomor saat ini (tidak bertambah)
   const handleCancelSelection = () => {
     setSelectedProduct(null);
@@ -94,6 +129,75 @@ export default function HomePage() {
     window.localStorage.setItem("safiranaila_quantity", String(newQty));
   };
 
+  const saveCart = (nextCart) => {
+    setCartItems(nextCart);
+    window.localStorage.setItem("safiranaila_cart", JSON.stringify(nextCart));
+  };
+
+  const handleAddToCart = (product) => {
+    const existing = cartItems.find(
+      (item) => String(item.id_produk) === String(product.id_produk),
+    );
+    const nextCart = existing
+      ? cartItems.map((item) =>
+          String(item.id_produk) === String(product.id_produk)
+            ? { ...item, quantity: Number(item.quantity || 1) + 1 }
+            : item,
+        )
+      : [...cartItems, { ...product, quantity: 1 }];
+    saveCart(nextCart);
+    setSelectedProduct(product);
+    setQuantity(existing ? existing.quantity + 1 : 1);
+    window.localStorage.setItem(
+      "safiranaila_selected_product",
+      JSON.stringify(product),
+    );
+    window.localStorage.setItem(
+      "safiranaila_quantity",
+      String(existing ? existing.quantity + 1 : 1),
+    );
+  };
+
+  const handleCartQuantityChange = (productId, newQty) => {
+    const quantityValue = Number(newQty);
+    if (quantityValue <= 0) {
+      handleRemoveFromCart(productId);
+      return;
+    }
+
+    saveCart(
+      cartItems.map((item) =>
+        String(item.id_produk) === String(productId)
+          ? { ...item, quantity: quantityValue }
+          : item,
+      ),
+    );
+  };
+
+  const handleRemoveFromCart = (productId) => {
+    saveCart(
+      cartItems.filter(
+        (item) => String(item.id_produk) !== String(productId),
+      ),
+    );
+    if (String(selectedProduct?.id_produk) === String(productId)) {
+      setSelectedProduct(null);
+      setQuantity(1);
+      window.localStorage.removeItem("safiranaila_selected_product");
+      window.localStorage.setItem("safiranaila_quantity", "1");
+    }
+  };
+
+  const cartCount = cartItems.reduce(
+    (total, item) => total + Number(item.quantity || 0),
+    0,
+  );
+  const cartSubtotal = cartItems.reduce(
+    (total, item) =>
+      total + Number(item.harga || 0) * Number(item.quantity || 0),
+    0,
+  );
+
   // Saat pesanan selesai dikirim ke WhatsApp -> ID naik permanen (+1) untuk pelanggan berikutnya
   const handleOrderCompleted = () => {
     const updatedCount = completedCustomers + 1;
@@ -107,6 +211,7 @@ export default function HomePage() {
     setQuantity(1);
     window.localStorage.removeItem("safiranaila_selected_product");
     window.localStorage.setItem("safiranaila_quantity", "1");
+    saveCart([]);
   };
 
   const filteredProducts =
@@ -128,75 +233,68 @@ export default function HomePage() {
   const totalEstimatedDays = baseDays + extraWeatherDays;
 
   const consultationWaUrl = `https://api.whatsapp.com/send?phone=6285935019673&text=${encodeURIComponent(
-    "Halo Bu Sofiya (E-BATIK), saya ingin berkonsultasi mengenai pemesanan kain Batik Cap Pamekasan.",
+    "Halo Bu Sofiya (Safiranaila Batik), saya ingin berkonsultasi mengenai pemesanan kain Batik Cap Pamekasan.",
   )}`;
+
+  const handleBuyNow = (product) => {
+    handleAddToCart(product);
+    document
+      .getElementById("checkout-section")
+      ?.scrollIntoView({ behavior: "smooth" });
+  };
 
   return (
     <div className="app-shell min-h-screen bg-[#FAF6F0] text-[#3B2312] relative pb-24">
-      {/* Top Bar Identitas */}
-      <div className="app-topbar bg-white border-b border-[#EAD6BE] px-4 sm:px-6 py-3 flex items-center justify-between">
-        <span className="font-black tracking-wide text-sm text-[#3B2312]">
-          E-<span className="italic text-[#A67C52]">BATIK</span>
-        </span>
-        <div className="flex items-center gap-3">
-          <span
-            className={`api-status-dot ${isBackendOnline ? "is-online" : ""}`}
-            title={isBackendOnline ? "API terhubung" : "Mode katalog"}
-            aria-label={isBackendOnline ? "API terhubung" : "Mode katalog"}
-          />
-          <a href="#katalog-section" aria-label="Cari katalog" className="text-[#EAD6BE] hover:text-white">⌕</a>
-          <a href="#checkout-section" aria-label="Keranjang pesanan" className="text-[#EAD6BE] hover:text-white">♧</a>
-          <a
-            href="#checkout-section"
-            title="Akun & Checkout"
-            className="w-7 h-7 rounded-lg bg-[#A67C52] text-white flex items-center justify-center text-xs font-bold"
-          >
-            👤
+      {/* Navbar Cokelat Sogan Gelap */}
+      <header className="desktop-nav sticky top-0 z-30">
+        <nav className="h-12 bg-[#3B2312] text-white px-5 flex items-center justify-between gap-7 border-b border-[#5C3A21]">
+          <a href="#beranda" className="site-brand" aria-label="e-Batik Safiranaila Batik, beranda">
+            <span className="site-brand-name">e-Batik</span>
+            <span className="site-brand-tagline">
+              Safiranaila Batik • Sistem Pemesanan & Estimasi Produksi
+            </span>
           </a>
-        </div>
-      </div>
-
-      {/* Navbar Cokelat Sogan Gelap E-BATIK OFFICIAL */}
-      <header className="desktop-nav sticky top-0 z-30 max-w-6xl mx-auto px-4 pt-3">
-        <nav className="bg-[#3B2312] text-white rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 shadow-lg border border-[#5C3A21]">
-          <div className="flex items-center gap-2.5">
-            <span className="font-extrabold tracking-wide text-sm text-white">
-              E-BATIK PAMEKASAN
-            </span>
-            <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest bg-[#A67C52] text-white rounded">
-              OFFICIAL
-            </span>
-          </div>
-
-          <div className="flex items-center gap-6 text-xs font-medium text-[#EAD6BE]">
+          <div className="desktop-nav-links flex items-center gap-7 text-xs font-medium text-[#EAD6BE]">
             <a href="#beranda" className="text-white font-bold">
               • Beranda
-            </a>
-            <a href="#grafik-section" className="hover:text-white transition">
-              Grafik & Analitik
             </a>
             <a href="#katalog-section" className="hover:text-white transition">
               Katalog
             </a>
-            <a href="#checkout-section" className="hover:text-white transition">
+            <a href="#status-cuaca" className="hover:text-white transition">
               Status Cuaca
             </a>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <a
-              href="#katalog-section"
-              className="px-2.5 py-1.5 rounded-lg bg-[#5C3A21] border border-[#7A4F2E] text-xs hover:bg-[#7A4F2E] transition"
+            <button
+              type="button"
+              onClick={() => setIsCartOpen(true)}
+              className="cart-nav-button"
             >
-              🔍
-            </a>
-            <a
-              href="#checkout-section"
-              className="px-3 py-1.5 rounded-lg bg-[#A67C52] border border-[#EAD6BE]/40 text-white text-xs font-bold hover:bg-[#8E653E] transition"
-            >
-              🛍️ ( {selectedProduct ? quantity : 0} )
-            </a>
+              Keranjang
+              {cartCount > 0 && <span>{cartCount}</span>}
+            </button>
           </div>
+          <details className="admin-account-menu">
+            <summary
+              aria-label="Menu login dan dasbor pengelola"
+              title="Login dan dasbor pengelola"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                className="h-4 w-4"
+              >
+                <circle cx="12" cy="8" r="3.5" />
+                <path d="M5 20c.7-3.7 3.2-5.5 7-5.5s6.3 1.8 7 5.5" />
+              </svg>
+            </summary>
+            <div className="admin-account-dropdown">
+              <a href="/admin">Login Pengelola</a>
+              <a href="/dasbor">Dasbor</a>
+            </div>
+          </details>
         </nav>
       </header>
 
@@ -207,7 +305,7 @@ export default function HomePage() {
           BATIK CAP <em>PAMEKASAN</em>
         </h1>
         <p>
-          Temukan keindahan batik cap Pamekasan dari E-BATIK. Motif khas Madura
+          Temukan keindahan batik cap Pamekasan dari Safiranaila Batik. Motif khas Madura
           dibuat dengan teknik cap oleh perajin berpengalaman, dipadukan warna
           sogan yang kaya karakter untuk menemani berbagai momen istimewa.
         </p>
@@ -222,18 +320,11 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="grafik-section" className="analytics-section">
-        <AnalyticsChart
-          weatherCondition={weatherCondition}
-          baseDays={baseDays}
-        />
-      </section>
-
       <main className="main-content">
         <section id="about-section" className="about-section">
           <div className="section-heading">
             <span className="eyebrow">Artisan & Filosofi</span>
-            <h2>Tentang E-BATIK</h2>
+            <h2>Tentang Safiranaila Batik</h2>
           </div>
           <div className="artisan-artwork">
             <img
@@ -247,9 +338,9 @@ export default function HomePage() {
             <p><b>Pengelola Galeri</b><span>Ibu Sofiya</span></p>
             <p><b>Spesialis Motif</b><span>Batik cap khas Pamekasan, motif sogan dan Sekar Jagad</span></p>
             <p><b>Sentra Produksi</b><span>Pamekasan, Pulau Madura, Jawa Timur</span></p>
-            <h3>Kenapa memilih E-BATIK?</h3>
+            <h3>Kenapa memilih e-Batik?</h3>
             <p className="about-copy">
-              E-BATIK menghadirkan batik cap khas Pamekasan dengan motif yang
+              e-Batik menghadirkan batik cap khas Pamekasan dengan motif yang
               kaya karakter dan warna sogan yang menawan. Setiap kain dipilih
               dengan cermat dan dibuat oleh perajin berpengalaman untuk menjaga
               kualitas serta kenyamanan saat dikenakan.
@@ -258,10 +349,15 @@ export default function HomePage() {
         </section>
 
         <section id="katalog-section" className="catalog-section">
-          <div className="section-heading">
-            <span className="eyebrow">Koleksi Terpilih</span>
-            <h2>Katalog Batik Cap</h2>
-            <p>Pilih batik cap khas Pamekasan, tersedia ready stock maupun pre-order.</p>
+          <div className="section-heading catalog-section-heading">
+            <div>
+              <span className="eyebrow">01 • Katalog & Paket</span>
+              <h2>Pilihan Paket Produksi Batik</h2>
+            </div>
+            <p>
+              Pilih motif batik cap khas Pamekasan, tersedia dalam pilihan
+              ready stock maupun pre-order.
+            </p>
           </div>
           <div className="catalog-toolbar">
             <p>
@@ -286,39 +382,112 @@ export default function HomePage() {
             {filteredProducts.map((product, idx) => {
               const isSelected =
                 selectedProduct?.id_produk === product.id_produk;
+              const itemQuantity =
+                cartItems.find(
+                  (item) =>
+                    String(item.id_produk) === String(product.id_produk),
+                )?.quantity || 0;
               return (
                 <article
                   key={product.id_produk}
                   className={`catalog-card ${isSelected ? "catalog-card-selected" : ""}`}
                 >
                   <div className={`product-artwork product-artwork-${idx % 4}`}>
-                    <span className="product-tag">
+                    <span
+                      className={`product-tag ${
+                        product.status_stok === "Ready Stock"
+                          ? "product-tag-ready"
+                          : "product-tag-preorder"
+                      }`}
+                    >
                       {product.status_stok === "Ready Stock"
                         ? "Ready Stock"
                         : "Pre-Order"}
                     </span>
-                    <span className="product-artwork-name">{product.nama_produk}</span>
+                    <span className="product-artwork-emblem" aria-hidden="true">
+                      ✦
+                    </span>
                     <span className="product-artwork-category">{product.kategori}</span>
                   </div>
                   <div className="product-details">
                     <div className="product-heading">
                       <h3>{product.nama_produk}</h3>
-                      <strong>Rp {Number(product.harga).toLocaleString("id-ID")}</strong>
                     </div>
                     <p>{product.deskripsi}</p>
-                    <ul>
-                      <li>{product.status_stok === "Ready Stock" ? `Ready stock ${product.stok} kain` : "Pengerjaan setelah konfirmasi pesanan"}</li>
-                      <li>Motif batik cap khas Pamekasan</li>
-                      <li>Detail motif rapi dengan warna khas Madura</li>
-                    </ul>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleSelectProduct(product)}
-                      className="product-order-button"
-                      aria-pressed={isSelected}
-                    >
-                      {isSelected ? "✓ Dipilih (Batalkan)" : "🛒 Pesan Sekarang"}
-                    </button>
+                    <div className="product-specs">
+                      <div>
+                        <span>Estimasi dasar</span>
+                        <strong>
+                          {Number(product.estimasi_hari) || 1} hari kerja
+                        </strong>
+                      </div>
+                      <div>
+                        <span>Ketersediaan</span>
+                        <strong>
+                          {product.status_stok === "Ready Stock"
+                            ? `${product.stok} kain tersedia`
+                            : "Dibuat setelah dipesan"}
+                        </strong>
+                      </div>
+                    </div>
+                    <div className="product-price-row">
+                      <span>Harga per kain</span>
+                      <strong>
+                        Rp {Number(product.harga).toLocaleString("id-ID")}
+                      </strong>
+                    </div>
+                    <div className="product-purchase-actions">
+                      <button
+                        type="button"
+                        onClick={() => handleAddToCart(product)}
+                        className="product-cart-button"
+                        aria-label={`Tambahkan ${product.nama_produk} ke keranjang`}
+                        title="Tambah ke Keranjang"
+                      >
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                          <path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 1.9-1.4L22 8H6" />
+                          <circle cx="10" cy="20" r="1" />
+                          <circle cx="18" cy="20" r="1" />
+                          <path d="M15 5v6m-3-3h6" />
+                        </svg>
+                      </button>
+                      <div className="product-buy-action-group">
+                        <button
+                          type="button"
+                          onClick={() => handleBuyNow(product)}
+                          className="product-buy-now-button"
+                        >
+                          <strong>Beli sekarang</strong>
+                          <span>Lanjut checkout · DP 50%</span>
+                        </button>
+                        <div
+                          className="product-quantity-control"
+                          aria-label={`Jumlah ${product.nama_produk} di keranjang`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCartQuantityChange(
+                                product.id_produk,
+                                Number(itemQuantity) - 1,
+                              )
+                            }
+                            disabled={itemQuantity === 0}
+                            aria-label={`Kurangi jumlah ${product.nama_produk}`}
+                          >
+                            −
+                          </button>
+                          <span aria-live="polite">{itemQuantity}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleAddToCart(product)}
+                            aria-label={`Tambah jumlah ${product.nama_produk}`}
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </article>
               );
@@ -327,24 +496,32 @@ export default function HomePage() {
         </section>
 
         <section id="checkout-section" className="checkout-section">
-          <div className="section-heading">
+          <div className="section-heading estimate-section-heading">
             <span className="eyebrow">Integrasi Cuaca & Pemesanan</span>
-            <h2>Kalkulator Cuaca & DP 50%</h2>
-            <p>Perkiraan waktu pengerjaan menyesuaikan kondisi cuaca Pamekasan.</p>
+            <h2>Estimasi Pengerjaan & Rincian DP 50%</h2>
+            <p>
+              Sesuaikan pilihan batik dan jumlah pesanan dengan kondisi cuaca
+              terkini Pamekasan.
+            </p>
           </div>
           <WeatherCalculator
-            baseDays={baseDays}
+            id="status-cuaca"
             isPreOrder={isPreOrder}
             selectedWeather={weatherCondition}
             onWeatherChange={handleWeatherChange}
+            products={products}
+            selectedProduct={selectedProduct}
+            onProductChange={handleEstimateProductChange}
+            quantity={quantity}
+            onQuantityChange={handleQuantityChange}
           />
           <CheckoutForm
             customerId={isHydrated ? nextCustomerId : 1}
             selectedProduct={selectedProduct}
-            onCancelSelection={handleCancelSelection}
             quantity={quantity}
-            onChangeQuantity={handleQuantityChange}
+            cartItems={cartItems}
             weatherCondition={weatherCondition}
+            weatherAdjustmentDays={extraWeatherDays}
             estimatedDays={totalEstimatedDays}
             onOrderCompleted={handleOrderCompleted}
           />
@@ -389,10 +566,113 @@ export default function HomePage() {
         <a href="#about-section" className="flex flex-col items-center gap-1 text-[10px] font-semibold text-[#EAD6BE]">
           <span aria-hidden="true">◇</span>About
         </a>
-        <a href="#checkout-section" className="flex flex-col items-center gap-1 text-[10px] font-semibold text-[#EAD6BE]">
-          <span aria-hidden="true">▣</span>Kontak
-        </a>
+        <button
+          type="button"
+          onClick={() => setIsCartOpen(true)}
+          className="relative flex flex-col items-center gap-1 text-[10px] font-semibold text-[#EAD6BE]"
+        >
+          <span aria-hidden="true">🛒</span>Keranjang
+          {cartCount > 0 && <span className="cart-mobile-badge">{cartCount}</span>}
+        </button>
       </nav>
+
+      {isCartOpen && (
+        <div className="cart-overlay" role="presentation" onMouseDown={() => setIsCartOpen(false)}>
+          <aside
+            className="cart-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Keranjang pesanan"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className="cart-drawer-header">
+              <div>
+                <span>Pesanan Anda</span>
+                <h2>Keranjang Batik</h2>
+              </div>
+              <button type="button" onClick={() => setIsCartOpen(false)} aria-label="Tutup keranjang">
+                ×
+              </button>
+            </div>
+
+            <div className="cart-items">
+              {cartItems.length === 0 ? (
+                <div className="cart-empty">
+                  <span aria-hidden="true">🧺</span>
+                  <p>Keranjang masih kosong</p>
+                  <button type="button" onClick={() => setIsCartOpen(false)}>
+                    Pilih dari katalog
+                  </button>
+                </div>
+              ) : (
+                cartItems.map((item) => (
+                  <article className="cart-item" key={item.id_produk}>
+                    <div>
+                      <strong>{item.nama_produk}</strong>
+                      <span>{item.status_stok}</span>
+                      <b>Rp {Number(item.harga).toLocaleString("id-ID")} / kain</b>
+                    </div>
+                    <div className="cart-item-actions">
+                      <div className="cart-item-quantity">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCartQuantityChange(item.id_produk, Number(item.quantity || 1) - 1)
+                          }
+                          aria-label={`Kurangi ${item.nama_produk}`}
+                        >
+                          −
+                        </button>
+                        <span>{item.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCartQuantityChange(item.id_produk, Number(item.quantity || 1) + 1)
+                          }
+                          aria-label={`Tambah ${item.nama_produk}`}
+                        >
+                          +
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        className="cart-remove"
+                        onClick={() => handleRemoveFromCart(item.id_produk)}
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  </article>
+                ))
+              )}
+            </div>
+
+            {cartItems.length > 0 && (
+              <div className="cart-drawer-footer">
+                <div>
+                  <span>Total Pesanan</span>
+                  <strong>Rp {cartSubtotal.toLocaleString("id-ID")}</strong>
+                </div>
+                <div>
+                  <span>DP 50%</span>
+                  <strong>Rp {Math.round(cartSubtotal * 0.5).toLocaleString("id-ID")}</strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCartOpen(false);
+                    document
+                      .getElementById("checkout-section")
+                      ?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                >
+                  Lanjut ke Checkout
+                </button>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

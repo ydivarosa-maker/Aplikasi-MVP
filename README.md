@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Safiranaila Batik
 
-## Getting Started
+Next.js App Router storefront and protected admin dashboard for Safiranaila Batik.
 
-First, run the development server:
+## Run locally
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The customer storefront is available at [http://localhost:3000](http://localhost:3000).
+The admin login is at [http://localhost:3000/admin](http://localhost:3000/admin).
+Legacy `/vanilla` URLs redirect to the Next.js storefront at `/`, keeping customer and admin experiences in one application.
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+## Configure admin access
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Copy `.env.example` to `.env.local`, then configure server-only admin credentials and a session secret. Generate a password hash in PowerShell with:
 
-## Learn More
+```powershell
+node -e 'const { randomBytes, scryptSync } = require("node:crypto"); const salt = randomBytes(16); const hash = scryptSync("replace-with-your-password", salt, 64); console.log(["scrypt", salt.toString("base64url"), hash.toString("base64url")].join("$"));'
+```
 
-To learn more about Next.js, take a look at the following resources:
+Put the generated hash in `ADMIN_PASSWORD_HASH`, set `ADMIN_USERNAME` (or `ADMIN_EMAIL`), and set `ADMIN_SESSION_SECRET` to a random secret. Never expose these values with a `NEXT_PUBLIC_` prefix. If the FastAPI service supports admin login, configure `ADMIN_BACKEND_AUTH_PATH` to its login endpoint; server-side scrypt credentials are used when that endpoint is unavailable.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Admin sessions use an HttpOnly, SameSite cookie and expire after eight hours. Admin API routes verify the signed session before allowing changes. When the backend is offline, orders and product changes are saved in this browser's local storage; local-only changes do not synchronize across browsers/devices.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Backend API contract
 
-## Deploy on Vercel
+Set `NEXT_PUBLIC_API_URL` to the FastAPI base URL. The storefront loads products from `GET /api/produk`, registers customers with `POST /api/pelanggan`, then submits checkout using `POST /api/checkout` with `id_pelanggan`, `kondisi_cuaca`, and an `items` array. The backend generates the WhatsApp link through `GET /api/whatsapp/{id_pesanan}`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+The admin dashboard reads `GET /api/pesanan` and its authenticated server route updates statuses through `PATCH /api/pesanan/{id_pesanan}/status` using the backend statuses `Menunggu DP`, `Diproses`, `Selesai`, or `Dibatalkan`. The frontend maps its payment/production statuses to this API contract. Admin-only `GET /api/admin/analytics` proxies `GET /api/analytics/ringkasan`; the supplied OpenAPI file does not describe that endpoint's response fields, so the existing sales chart continues to derive its data from orders.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The supplied API contract only defines `GET /api/produk`; it does not define product create/update endpoints. Product and stock changes in the admin dashboard therefore remain local until the backend exposes write operations. Offline orders and product changes continue to use this browser's local storage.
