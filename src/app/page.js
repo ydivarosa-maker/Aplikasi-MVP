@@ -22,6 +22,7 @@ export default function HomePage() {
   const [isHydrated, setIsHydrated] = useState(false);
   const [cartItems, setCartItems] = useState([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isWelcomeOpen, setIsWelcomeOpen] = useState(true);
 
   const handleWeatherChange = useCallback((weatherVal) => {
     setWeatherCondition(weatherVal);
@@ -59,6 +60,9 @@ export default function HomePage() {
       }
     }
     setIsHydrated(true);
+    if (window.sessionStorage.getItem("safiranaila_welcome_seen") === "true") {
+      setIsWelcomeOpen(false);
+    }
 
     async function loadInitialData() {
       const online = await checkBackendHealth();
@@ -243,8 +247,40 @@ export default function HomePage() {
       ?.scrollIntoView({ behavior: "smooth" });
   };
 
+  const handleCloseWelcome = () => {
+    window.sessionStorage.setItem("safiranaila_welcome_seen", "true");
+    setIsWelcomeOpen(false);
+  };
+
   return (
     <div className="app-shell min-h-screen bg-[#FAF6F0] text-[#3B2312] relative pb-24">
+      {isWelcomeOpen && (
+        <div
+          className="welcome-screen"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="welcome-title"
+        >
+          <div className="welcome-pattern" aria-hidden="true" />
+          <div className="welcome-content">
+            <div className="welcome-emblem" aria-hidden="true">
+              <span>✦</span>
+            </div>
+            <span className="welcome-kicker">e-Batik Safiranaila</span>
+            <h2 id="welcome-title">
+              <span>Selamat datang di</span>
+              Safiranaila Batik
+              <b aria-hidden="true">✨</b>
+            </h2>
+            <p>Temukan koleksi terbaik dan selamat berbelanja.</p>
+            <button type="button" onClick={handleCloseWelcome} className="welcome-enter">
+              Masuk ke Toko
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Navbar Cokelat Sogan Gelap */}
       <header className="desktop-nav sticky top-0 z-30">
         <nav className="h-12 bg-[#3B2312] text-white px-5 flex items-center justify-between gap-7 border-b border-[#5C3A21]">
