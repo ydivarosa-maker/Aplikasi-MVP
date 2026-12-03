@@ -23,6 +23,7 @@ export default function HomePage() {
   const [cartItems, setCartItems] = useState([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isWelcomeOpen, setIsWelcomeOpen] = useState(true);
+  const [activeNavItem, setActiveNavItem] = useState("beranda");
 
   const handleWeatherChange = useCallback((weatherVal) => {
     setWeatherCondition(weatherVal);
@@ -252,6 +253,16 @@ export default function HomePage() {
     setIsWelcomeOpen(false);
   };
 
+  const handleNavigation = (item) => {
+    setActiveNavItem(item);
+    setIsCartOpen(false);
+  };
+
+  const openCart = () => {
+    setActiveNavItem("keranjang");
+    setIsCartOpen(true);
+  };
+
   return (
     <div className="app-shell min-h-screen bg-[#FAF6F0] text-[#3B2312] relative pb-24">
       {isWelcomeOpen && (
@@ -284,26 +295,56 @@ export default function HomePage() {
       {/* Navbar Cokelat Sogan Gelap */}
       <header className="desktop-nav sticky top-0 z-30">
         <nav className="h-12 bg-[#3B2312] text-white px-5 flex items-center justify-between gap-7 border-b border-[#5C3A21]">
-          <a href="#beranda" className="site-brand" aria-label="e-Batik Safiranaila Batik, beranda">
+          <a
+            href="#beranda"
+            className="site-brand"
+            aria-label="e-Batik Safiranaila Batik, beranda"
+            onClick={() => handleNavigation("beranda")}
+          >
+            <span className="site-brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 40 40" fill="none">
+                <circle cx="20" cy="20" r="18" />
+                <circle cx="20" cy="20" r="13.5" />
+                <path d="M20 7.5c2.4 4.1 2.4 6.7 0 8-2.4-1.3-2.4-3.9 0-8Zm0 25c-2.4-4.1-2.4-6.7 0-8 2.4 1.3 2.4 3.9 0 8Zm12.5-12.5c-4.1 2.4-6.7 2.4-8 0 1.3-2.4 3.9-2.4 8 0Zm-25 0c4.1-2.4 6.7-2.4 8 0-1.3 2.4-3.9 2.4-8 0Z" />
+                <path d="m20 13.5 2.1 4.4 4.4 2.1-4.4 2.1-2.1 4.4-2.1-4.4-4.4-2.1 4.4-2.1 2.1-4.4Z" />
+                <circle cx="20" cy="20" r="2" />
+              </svg>
+            </span>
             <span className="site-brand-name">e-Batik</span>
             <span className="site-brand-tagline">
               Safiranaila Batik • Sistem Pemesanan & Estimasi Produksi
             </span>
           </a>
           <div className="desktop-nav-links flex items-center gap-7 text-xs font-medium text-[#EAD6BE]">
-            <a href="#beranda" className="text-white font-bold">
+            <a
+              href="#beranda"
+              className={activeNavItem === "beranda" ? "nav-active" : ""}
+              aria-current={activeNavItem === "beranda" ? "location" : undefined}
+              onClick={() => handleNavigation("beranda")}
+            >
               • Beranda
             </a>
-            <a href="#katalog-section" className="hover:text-white transition">
+            <a
+              href="#katalog-section"
+              className={activeNavItem === "katalog" ? "nav-active" : ""}
+              aria-current={activeNavItem === "katalog" ? "location" : undefined}
+              onClick={() => handleNavigation("katalog")}
+            >
               Katalog
             </a>
-            <a href="#status-cuaca" className="hover:text-white transition">
+            <a
+              href="#status-cuaca"
+              className={activeNavItem === "cuaca" ? "nav-active" : ""}
+              aria-current={activeNavItem === "cuaca" ? "location" : undefined}
+              onClick={() => handleNavigation("cuaca")}
+            >
               Status Cuaca
             </a>
             <button
               type="button"
-              onClick={() => setIsCartOpen(true)}
-              className="cart-nav-button"
+              onClick={openCart}
+              className={`cart-nav-button${activeNavItem === "keranjang" ? " nav-active" : ""}`}
+              aria-expanded={isCartOpen}
             >
               Keranjang
               {cartCount > 0 && <span>{cartCount}</span>}
@@ -346,8 +387,8 @@ export default function HomePage() {
           sogan yang kaya karakter untuk menemani berbagai momen istimewa.
         </p>
         <div className="hero-actions">
-          <a href="#katalog-section" className="button-primary">Lihat Katalog</a>
-          <a href="#checkout-section" className="button-secondary">Pesan Sekarang</a>
+          <a href="#katalog-section" className="button-primary" onClick={() => handleNavigation("katalog")}>Lihat Katalog</a>
+          <a href="#checkout-section" className="button-secondary" onClick={() => handleNavigation("cuaca")}>Pesan Sekarang</a>
         </div>
         <div className="hero-promises">
           <span><b>✣</b> Motif Batik Cap</span>
@@ -590,22 +631,43 @@ export default function HomePage() {
         className="mobile-bottom-nav fixed bottom-0 inset-x-0 z-30 grid grid-cols-5 border-t border-[#EAD6BE] bg-white/95 px-2 py-2 backdrop-blur sm:hidden"
         aria-label="Navigasi utama"
       >
-        <a href="#beranda" className="flex flex-col items-center gap-1 text-[10px] font-semibold text-[#EAD6BE]">
+        <a
+          href="#beranda"
+          className={`mobile-nav-item${activeNavItem === "beranda" ? " nav-active" : ""}`}
+          aria-current={activeNavItem === "beranda" ? "location" : undefined}
+          onClick={() => handleNavigation("beranda")}
+        >
           <span aria-hidden="true">⌂</span>Home
         </a>
-        <a href="#katalog-section" className="flex flex-col items-center gap-1 text-[10px] font-semibold text-[#EAD6BE]">
+        <a
+          href="#katalog-section"
+          className={`mobile-nav-item${activeNavItem === "katalog" ? " nav-active" : ""}`}
+          aria-current={activeNavItem === "katalog" ? "location" : undefined}
+          onClick={() => handleNavigation("katalog")}
+        >
           <span aria-hidden="true">▦</span>Katalog
         </a>
-        <a href="#checkout-section" className="flex flex-col items-center gap-1 text-[10px] font-semibold text-[#EAD6BE]">
+        <a
+          href="#status-cuaca"
+          className={`mobile-nav-item${activeNavItem === "cuaca" ? " nav-active" : ""}`}
+          aria-current={activeNavItem === "cuaca" ? "location" : undefined}
+          onClick={() => handleNavigation("cuaca")}
+        >
           <span aria-hidden="true">☼</span>Cuaca
         </a>
-        <a href="#about-section" className="flex flex-col items-center gap-1 text-[10px] font-semibold text-[#EAD6BE]">
+        <a
+          href="#about-section"
+          className={`mobile-nav-item${activeNavItem === "tentang" ? " nav-active" : ""}`}
+          aria-current={activeNavItem === "tentang" ? "location" : undefined}
+          onClick={() => handleNavigation("tentang")}
+        >
           <span aria-hidden="true">◇</span>About
         </a>
         <button
           type="button"
-          onClick={() => setIsCartOpen(true)}
-          className="relative flex flex-col items-center gap-1 text-[10px] font-semibold text-[#EAD6BE]"
+          onClick={openCart}
+          className={`mobile-nav-item relative${activeNavItem === "keranjang" ? " nav-active" : ""}`}
+          aria-expanded={isCartOpen}
         >
           <span aria-hidden="true">🛒</span>Keranjang
           {cartCount > 0 && <span className="cart-mobile-badge">{cartCount}</span>}
