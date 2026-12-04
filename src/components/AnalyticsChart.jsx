@@ -1,25 +1,32 @@
-export default function AnalyticsChart({ weatherCondition, baseDays }) {
+export default function AnalyticsChart({
+  weatherCondition = "Cerah",
+  baseDays = 4,
+}) {
+  const safeBaseDays = Number(baseDays) || 4;
   const weatherComparison = [
     {
       label: "Cerah",
-      days: baseDays,
+      days: safeBaseDays,
       color: "bg-emerald-600",
-      description: "Penjemuran optimal",
+      description: "Penjemuran optimal · waktu normal",
     },
     {
       label: "Berawan",
-      days: baseDays + 2,
+      days: safeBaseDays,
       color: "bg-amber-500",
-      description: "+2 hari pengeringan",
+      description: "Pengeringan terpantau · waktu normal",
     },
     {
       label: "Hujan",
-      days: baseDays + 5,
+      days: safeBaseDays + 3,
       color: "bg-red-600",
-      description: "+5 hari musim hujan",
+      description: "+3 hari penyesuaian musim hujan",
     },
   ];
-  const maximumDays = Math.max(1, ...weatherComparison.map((item) => item.days));
+  const maximumDays = Math.max(
+    1,
+    ...weatherComparison.map((item) => item.days),
+  );
 
   return (
     <section
@@ -36,13 +43,15 @@ export default function AnalyticsChart({ weatherCondition, baseDays }) {
           </h2>
         </div>
         <p className="max-w-xs text-xs text-[#7A4F2E]">
-          Perkiraan waktu produksi batik membantu Anda merencanakan pemesanan.
+          Estimasi waktu produksi menyesuaikan kondisi cuaca Pamekasan (+3 hari
+          jika hujan).
         </p>
       </div>
 
       <div className="mt-5 space-y-4">
         {weatherComparison.map((item) => {
-          const isSelected = weatherCondition === item.label;
+          const isSelected =
+            String(weatherCondition).toLowerCase() === item.label.toLowerCase();
           const width = Math.min(
             100,
             Math.round((item.days / maximumDays) * 100),

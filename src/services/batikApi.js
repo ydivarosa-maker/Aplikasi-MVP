@@ -3,48 +3,42 @@ const API_BASE_URL =
 
 export const FALLBACK_PRODUCTS = [
   {
-    id_produk: 1,
-    nama_produk: "Megamendung ATBM Sogan",
-    kategori: "Batik Cap Klasik",
-    harga: 1750000,
-    stok: 0,
-    status_stok: "Pre-Order",
-    estimasi_hari: 14,
-    deskripsi:
-      "Batik cap Pamekasan berbahan katun 2,5 meter dengan motif sogan khas Madura.",
-  },
-  {
-    id_produk: 2,
-    nama_produk: "Truntum Sutra Halus",
-    kategori: "Batik Cap Premium",
-    harga: 1200000,
-    stok: 4,
+    id_produk: 23,
+    kode_motif: "MTF-023",
+    nama_produk: "Batik Cap Kontemporer Motif Flora dan Sulur",
+    nama_motif: "Batik Cap Kontemporer Motif Flora dan Sulur",
+    kategori: "Flora & Sulur",
+    kategori_motif: "Flora & Sulur",
+    jenis_batik: "Batik Cap",
+    harga: 60000,
+    stok: 50,
     status_stok: "Ready Stock",
-    estimasi_hari: 1,
+    estimasi_hari: 3,
+    estimasi_dasar_hari: 3,
+    skor_spk: 0.84,
+    peringkat_spk: 1,
+    rekomendasi_konsumen: "Sangat Direkomendasikan (Top 10)",
     deskripsi:
-      "Batik cap Pamekasan siap kirim, cocok untuk busana adat, acara keluarga, dan acara resmi.",
+      "Motif unggulan peringkat #1 SPK SAW — Batik Cap khas Pamekasan kategori Flora & Sulur.",
   },
   {
-    id_produk: 3,
-    nama_produk: "Sekar Jagad Katun Primisima",
-    kategori: "Batik Cap Sekar Jagad",
-    harga: 650000,
-    stok: 7,
+    id_produk: 32,
+    kode_motif: "MTF-032",
+    nama_produk: "Batik Kontemporer Motif Flora",
+    nama_motif: "Batik Kontemporer Motif Flora",
+    kategori: "Flora & Sulur",
+    kategori_motif: "Flora & Sulur",
+    jenis_batik: "Batik Kontemporer",
+    harga: 60000,
+    stok: 50,
     status_stok: "Ready Stock",
-    estimasi_hari: 1,
+    estimasi_hari: 6,
+    estimasi_dasar_hari: 6,
+    skor_spk: 0.76,
+    peringkat_spk: 2,
+    rekomendasi_konsumen: "Sangat Direkomendasikan (Top 10)",
     deskripsi:
-      "Batik cap motif Sekar Jagad dengan warna sogan khas Madura, siap langsung dikirim.",
-  },
-  {
-    id_produk: 4,
-    nama_produk: "Parang Rusak Barong Kustom",
-    kategori: "Batik Cap Eksklusif",
-    harga: 2100000,
-    stok: 0,
-    status_stok: "Pre-Order",
-    estimasi_hari: 18,
-    deskripsi:
-      "Batik cap Pamekasan dengan motif pilihan, dibuat sesuai pesanan (ukuran kain 2,5 meter).",
+      "Motif unggulan peringkat #2 SPK SAW — Batik Kontemporer khas Pamekasan kategori Flora & Sulur.",
   },
 ];
 
@@ -66,6 +60,18 @@ function createUrl(path, query = {}) {
   return url;
 }
 
+function createProxyUrl(path, query = {}) {
+  const cleanPath = path.replace(/^\/+/, "");
+  const params = new URLSearchParams();
+  Object.entries(query).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "") {
+      params.set(key, String(value));
+    }
+  });
+  const qs = params.toString();
+  return `/api/admin/proxy/${cleanPath}${qs ? `?${qs}` : ""}`;
+}
+
 function getErrorMessage(body, status) {
   const detail = body?.detail;
   if (Array.isArray(detail)) {
@@ -79,9 +85,13 @@ function getErrorMessage(body, status) {
 
 async function request(path, options = {}) {
   let response;
-  const { query, ...fetchOptions } = options;
+  const { query, useAdminProxy = false, ...fetchOptions } = options;
+  const targetUrl = useAdminProxy
+    ? createProxyUrl(path, query)
+    : createUrl(path, query);
+
   try {
-    response = await fetch(createUrl(path, query), {
+    response = await fetch(targetUrl, {
       ...fetchOptions,
       cache: fetchOptions.cache || "no-store",
     });
@@ -91,7 +101,10 @@ async function request(path, options = {}) {
 
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new BatikApiError(getErrorMessage(body, response.status), response.status);
+    throw new BatikApiError(
+      getErrorMessage(body, response.status),
+      response.status,
+    );
   }
   return body;
 }
@@ -106,24 +119,64 @@ function listFromResponse(body, keys = []) {
 
 function normalizeProduct(product, index) {
   const stock = Number(product.stok ?? product.stock ?? 0);
+  const nama =
+    product.nama_motif ??
+    product.nama_produk ??
+    product.name ??
+    "Motif Batik Safiranaila";
+  const kategori =
+    product.kategori_motif ??
+    product.kategori ??
+    product.motif ??
+    "Batik Cap Pamekasan";
+  const estimasi = Number(
+    product.estimasi_dasar_hari ??
+    product.c4_estimasi_hari ??
+    product.estimasi_hari ??
+    product.lead_time ??
+    4,
+  );
+  const jenis = product.jenis_batik ?? "Batik Cap";
+  const rekomendasi = product.rekomendasi_konsumen ?? "Pilihan Standar";
+  const peringkat = Number(product.peringkat_spk ?? index + 1);
+  const skorSpk =
+    product.skor_spk !== undefined && product.skor_spk !== null
+      ? Number(product.skor_spk)
+      : null;
+
   return {
     id_produk: product.id_produk ?? product.id ?? index + 1,
-    nama_produk: product.nama_produk ?? product.name ?? "Motif Batik e-Batik",
-    kategori: product.kategori ?? product.motif ?? "Batik Cap Pamekasan",
-    harga: Number(product.harga ?? product.price ?? 0),
+    kode_motif:
+      product.kode_motif ?? `MTF-${String(index + 1).padStart(3, "0")}`,
+    nama_produk: nama,
+    nama_motif: nama,
+    kategori: kategori,
+    kategori_motif: kategori,
+    jenis_batik: jenis,
+    harga: Number(product.harga ?? product.price ?? 60000),
     stok: stock,
     status_stok:
       product.status_stok ?? (stock > 0 ? "Ready Stock" : "Pre-Order"),
-    estimasi_hari: Number(
-      product.estimasi_hari ?? product.lead_time ?? (stock > 0 ? 1 : 14),
-    ),
+    estimasi_hari: estimasi,
+    estimasi_dasar_hari: estimasi,
+    c1_kualitas: product.c1_kualitas ?? null,
+    c2_kerumitan: product.c2_kerumitan ?? null,
+    c3_kerapian: product.c3_kerapian ?? null,
+    c4_estimasi_hari: product.c4_estimasi_hari ?? estimasi,
+    c5_popularitas: product.c5_popularitas ?? null,
+    skor_spk: skorSpk,
+    peringkat_spk: peringkat,
+    rekomendasi_konsumen: rekomendasi,
     deskripsi:
       product.deskripsi ??
       product.description ??
-      "Batik cap khas Pamekasan ukuran 2,5 meter dengan motif pilihan.",
+      `${jenis} khas Pamekasan (${kategori}) · Peringkat #${peringkat} SPK SAW.`,
   };
 }
 
+// =============================================================================
+// ENDPOINT PUBLIK TOKO (LANGSUNG KE FASTAPI)
+// =============================================================================
 export async function checkBackendHealth() {
   try {
     await request("/");
@@ -138,9 +191,9 @@ export async function fetchProducts(filters = {}) {
   return listFromResponse(result, ["products"]).map(normalizeProduct);
 }
 
-export async function fetchAllProducts() {
+export async function fetchAllProducts(filters = { urutkan: "spk" }) {
   try {
-    const products = await fetchProducts();
+    const products = await fetchProducts(filters);
     return {
       products: products.length ? products : FALLBACK_PRODUCTS,
       isLive: products.length > 0,
@@ -156,16 +209,9 @@ export async function fetchAllProducts() {
 
 export async function fetchProductById(idProduk) {
   if (!idProduk) throw new Error("ID produk wajib diisi.");
-  const result = await request(
-    `/api/produk/${encodeURIComponent(idProduk)}`,
-  );
+  const result = await request(`/api/produk/${encodeURIComponent(idProduk)}`);
   const product = result?.data ?? result?.product ?? result;
   return normalizeProduct(product, 0);
-}
-
-export async function fetchCustomers(filters = {}) {
-  const result = await request("/api/pelanggan", { query: filters });
-  return listFromResponse(result, ["pelanggan", "customers"]);
 }
 
 export async function createCustomer(payload) {
@@ -219,32 +265,62 @@ export async function submitCheckoutOrder(payload) {
   });
 }
 
+export async function fetchWhatsAppGatewayLink(idPesanan) {
+  if (!idPesanan) throw new Error("ID pesanan wajib diisi.");
+  return request(`/api/whatsapp/${encodeURIComponent(idPesanan)}`);
+}
+
+// =============================================================================
+// ENDPOINT SENSITIF ADMIN & ANALITIK (LEWAT NEXT.JS SERVER PROXY)
+// =============================================================================
+export async function fetchCustomers(filters = {}) {
+  const result = await request("pelanggan", {
+    query: filters,
+    useAdminProxy: true,
+  });
+  return listFromResponse(result, ["pelanggan", "customers"]);
+}
+
 export async function fetchOrders(filters = {}) {
-  const result = await request("/api/pesanan", { query: filters });
+  const result = await request("pesanan", {
+    query: filters,
+    useAdminProxy: true,
+  });
   return listFromResponse(result, ["orders", "pesanan"]);
 }
 
 export async function fetchOrderById(idPesanan) {
   if (!idPesanan) throw new Error("ID pesanan wajib diisi.");
-  return request(`/api/pesanan/${encodeURIComponent(idPesanan)}`);
+  return request(`pesanan/${encodeURIComponent(idPesanan)}`, {
+    useAdminProxy: true,
+  });
 }
 
 export async function updateOrderStatus(idPesanan, statusPesanan) {
   if (!idPesanan) throw new Error("ID pesanan wajib diisi.");
-  if (!["Menunggu DP", "Diproses", "Selesai", "Dibatalkan"].includes(statusPesanan)) {
+  if (
+    !["Menunggu DP", "Diproses", "Selesai", "Dibatalkan"].includes(
+      statusPesanan,
+    )
+  ) {
     throw new Error("Status pesanan tidak valid.");
   }
-  return request(
-    `/api/pesanan/${encodeURIComponent(idPesanan)}/status`,
-    {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status_pesanan: statusPesanan }),
-    },
-  );
+  return request(`pesanan/${encodeURIComponent(idPesanan)}/status`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status_pesanan: statusPesanan }),
+    useAdminProxy: true,
+  });
 }
 
-export async function fetchWhatsAppGatewayLink(idPesanan) {
-  if (!idPesanan) throw new Error("ID pesanan wajib diisi.");
-  return request(`/api/whatsapp/${encodeURIComponent(idPesanan)}`);
+export async function fetchAnalyticsSummary() {
+  return request("analytics/ringkasan", { useAdminProxy: true });
+}
+
+export async function fetchSalesFacts(filters = {}) {
+  const result = await request("analytics/penjualan", {
+    query: filters,
+    useAdminProxy: true,
+  });
+  return listFromResponse(result);
 }

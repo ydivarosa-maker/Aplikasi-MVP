@@ -19,12 +19,13 @@ export default function CheckoutForm({
   onOrderCompleted,
 }) {
   const [customerName, setCustomerName] = useState("");
+  const [customerWa, setCustomerWa] = useState("");
   const [address, setAddress] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderResult, setOrderResult] = useState(null);
   const [waUrl, setWaUrl] = useState("");
 
-  // Nomor tujuan penerima pesanan (Pengelola e-Batik): 085935019673
+  // Nomor fallback jika backend sedang offline (ganti ke nomor tim saat testing)
   const ADMIN_WA_NUMBER = "6285935019673";
 
   const normalizedCartItems =
@@ -44,13 +45,17 @@ export default function CheckoutForm({
   const formatRupiah = (num) =>
     "Rp " + Number(num || 0).toLocaleString("id-ID");
 
-  const buildDirectWaLink = (orderId = "", registeredCustomerId = customerId) => {
-    const headerOrder = orderId ? `*ID Pesanan:* #${orderId}\n` : "";
+  const buildDirectWaLink = (
+    orderLabel = "",
+    registeredCustomerId = customerId,
+    finalEstimatedDays = estimatedDays,
+  ) => {
+    const headerOrder = orderLabel ? `*Kode Pesanan:* ${orderLabel}\n` : "";
 
     const itemText = normalizedCartItems
       .map(
-        (item) =>
-          `• ${item.nama_produk} (${item.status_stok}) — ${item.quantity} kain × ${formatRupiah(item.harga)}`,
+        (item, idx) =>
+          `${idx + 1}. ${item.nama_produk} (${item.quantity} kain × ${formatRupiah(item.harga)})`,
       )
       .join("\n");
     const text =
@@ -59,16 +64,16 @@ export default function CheckoutForm({
       headerOrder +
       `*ID Pelanggan:* #${registeredCustomerId}\n` +
       `*Nama Pelanggan:* ${customerName}\n` +
+      (customerWa.trim() ? `*No. WA:* ${customerWa.trim()}\n` : "") +
       `*Alamat Kirim:* ${address}\n\n` +
-      `*Keranjang Pesanan:*\n${itemText}\n\n` +
-      `*Kondisi Cuaca:* ${weatherCondition} (Estimasi ${estimatedDays} Hari Kerja)\n` +
+      `*Daftar Motif Pesanan:*\n${itemText}\n\n` +
+      `*Kondisi Cuaca:* ${weatherCondition} (Estimasi ${finalEstimatedDays} Hari Kerja)\n` +
       `*Total Harga:* ${formatRupiah(subtotal)}\n` +
       `*Wajib DP 50%:* ${formatRupiah(dp50Amount)}\n` +
       `*Sisa Pelunasan:* ${formatRupiah(sisaPelunasan)}\n` +
       `----------------------------------\n` +
-      `Halo Bu Sofiya (Safiranaila Batik), saya *${customerName}* ingin memesan batik cap di atas. Mohon info rekening transfer DP 50%.`;
+      `Halo Admin Safiranaila Batik, saya *${customerName}* ingin memproses pesanan di atas. Mohon info rekening pembayaran DP 50%.`;
 
-    // Dikirim dari HP/WA Pelanggan menuju nomor Pengelola (6285935019673)
     return `https://api.whatsapp.com/send?phone=${ADMIN_WA_NUMBER}&text=${encodeURIComponent(
       text,
     )}`;
@@ -81,17 +86,21 @@ export default function CheckoutForm({
     setIsSubmitting(true);
     const fallbackOrderId = `SB-${Date.now()}`;
     let orderId = fallbackOrderId;
+    let orderCode = fallbackOrderId;
     let registeredCustomerId = null;
-    let finalWaLink = buildDirectWaLink(orderId);
+    let finalEstimatedDays = estimatedDays;
+    let finalWaLink = buildDirectWaLink(orderCode);
     let backendSaved = false;
     let savedDpAmount = dp50Amount;
     let storageError = false;
     let apiError = "";
+
     try {
+      // 1. Daftarkan pelanggan baru ke MySQL via POST /api/pelanggan
       const customerRes = await createCustomer({
         nama_pelanggan: customerName.trim(),
         jenis_pembeli: "B2C",
-        no_wa: null,
+        no_wa: customerWa.trim() || null,
         alamat: address.trim(),
       });
       const customerRecord =
@@ -101,52 +110,77 @@ export default function CheckoutForm({
         customerRes;
       const customerIdFromApi = Number(
         customerRecord?.id_pelanggan ??
-          customerRecord?.id ??
-          customerRecord?.customer_id,
+        customerRecord?.id ??
+        customerRecord?.customer_id,
       );
       if (!Number.isInteger(customerIdFromApi) || customerIdFromApi <= 0) {
         throw new Error(
-          "Backend tidak mengembalikan ID pelanggan yang diperlukan untuk checkout.",
+          "Backend tidak mengembalikan ID pelanggan yang valid.",
         );
       }
       registeredCustomerId = customerIdFromApi;
-      finalWaLink = buildDirectWaLink(orderId, registeredCustomerId);
+
+      // 2. Kirim pesanan multi-motif ke MySQL via POST /api/checkout
+      const catatanText = address.trim()
+        ? `Alamat: ${address.trim()}`.slice(0, 255)
+        : null;
 
       const checkoutRes = await submitCheckoutOrder({
         id_pelanggan: registeredCustomerId,
         kondisi_cuaca:
-          weatherCondition.toLowerCase() === "hujan" ? "hujan" : "cerah",
+          String(weatherCondition).toLowerCase() === "hujan"
+            ? "hujan"
+            : "cerah",
+        catatan: catatanText,
         items: normalizedCartItems.map((item) => ({
           id_produk: Number(item.id_produk),
           jumlah: Number(item.quantity),
         })),
       });
+
+      // FastAPI v2.1.0 mengembalikan objek di dalam data_transaksi
       const checkoutRecord =
+        checkoutRes?.data_transaksi ??
         checkoutRes?.data?.pesanan ??
         checkoutRes?.data ??
-        checkoutRes?.pesanan ??
         checkoutRes;
+
       const returnedOrderId =
         checkoutRecord?.id_pesanan ?? checkoutRecord?.id ?? null;
-      if (returnedOrderId !== null) orderId = String(returnedOrderId);
-      else {
+
+      if (returnedOrderId !== null) {
+        orderId = String(returnedOrderId);
+        orderCode = checkoutRecord?.kode_order || `#${orderId}`;
+      } else {
         apiError =
           "Checkout tersimpan, tetapi respons backend tidak menyertakan ID pesanan.";
       }
+
       savedDpAmount = Number(
-        checkoutRecord?.nominal_dp ?? checkoutRecord?.dp_50 ?? dp50Amount,
+        checkoutRecord?.wajib_dp ??
+        checkoutRecord?.nominal_dp ??
+        checkoutRecord?.dp_50 ??
+        dp50Amount,
+      );
+      finalEstimatedDays = Number(
+        checkoutRecord?.estimasi_selesai_hari ?? estimatedDays,
       );
       backendSaved = true;
 
+      // 3. Ambil tautan WhatsApp Gateway dari FastAPI via GET /api/whatsapp/{id_pesanan}
       if (returnedOrderId !== null) {
-        finalWaLink = buildDirectWaLink(orderId, registeredCustomerId);
+        finalWaLink = buildDirectWaLink(
+          orderCode,
+          registeredCustomerId,
+          finalEstimatedDays,
+        );
         try {
           const waRes = await fetchWhatsAppGatewayLink(orderId);
           const backendUrl =
+            waRes?.link_whatsapp ??
             waRes?.whatsapp_url ??
-            waRes?.data?.whatsapp_url ??
-            waRes?.link ??
-            waRes?.url;
+            waRes?.data?.link_whatsapp ??
+            waRes?.link;
           if (typeof backendUrl === "string") {
             const parsedUrl = new URL(backendUrl);
             if (
@@ -162,15 +196,19 @@ export default function CheckoutForm({
       }
     } catch (error) {
       apiError = error.message || "Checkout backend gagal.";
-      finalWaLink = buildDirectWaLink(orderId, registeredCustomerId || customerId);
+      finalWaLink = buildDirectWaLink(
+        orderCode,
+        registeredCustomerId || customerId,
+      );
     }
 
     try {
       saveLocalOrder({
         id_pesanan: orderId,
+        kode_order: orderCode,
         id_pelanggan: registeredCustomerId || customerId,
         nama_pelanggan: customerName.trim(),
-        whatsapp: "",
+        whatsapp: customerWa.trim(),
         alamat: address.trim(),
         id_produk: normalizedCartItems[0].id_produk,
         nama_produk: normalizedCartItems[0].nama_produk,
@@ -181,9 +219,9 @@ export default function CheckoutForm({
         items: normalizedCartItems,
         nominal_dp: savedDpAmount,
         kondisi_cuaca: weatherCondition,
-        estimasi_hari: estimatedDays,
+        estimasi_hari: finalEstimatedDays,
         status_pembayaran: "Belum DP",
-        status_pengerjaan: "Menunggu Konfirmasi",
+        status_pengerjaan: "Menunggu DP",
         dibuat_pada: new Date().toISOString(),
         tersimpan_backend: backendSaved,
       });
@@ -193,10 +231,11 @@ export default function CheckoutForm({
 
     setOrderResult({
       id_pesanan: orderId,
+      kode_order: orderCode,
       id_pelanggan_tercatat: registeredCustomerId || customerId,
       dp_50: savedDpAmount,
-      estimasi_hari: estimatedDays,
-      mode: backendSaved ? "Tersimpan ke Database" : "Tersimpan Lokal",
+      estimasi_hari: finalEstimatedDays,
+      mode: backendSaved ? "Tersimpan ke Database MySQL" : "Tersimpan Lokal",
       local_saved: !storageError,
       api_error: apiError,
     });
@@ -204,6 +243,7 @@ export default function CheckoutForm({
     setIsSubmitting(false);
     window.open(finalWaLink, "_blank", "noopener,noreferrer");
     setCustomerName("");
+    setCustomerWa("");
     setAddress("");
     if (onOrderCompleted) onOrderCompleted();
   };
@@ -214,7 +254,9 @@ export default function CheckoutForm({
         <p className="estimate-summary-label">Ringkasan Jadwal Produksi</p>
         <h3 className="estimate-summary-title">
           Estimasi Selesai:{" "}
-          {selectedProduct ? `${estimatedDays} Hari Kerja` : "Pilih Batik"}
+          {normalizedCartItems.length > 0
+            ? `${estimatedDays} Hari Kerja`
+            : "Pilih Batik"}
         </h3>
         <span className="estimate-weather-badge">
           <span aria-hidden="true">
@@ -224,11 +266,9 @@ export default function CheckoutForm({
                 ? "☁"
                 : "☀"}
           </span>
-          {selectedProduct?.status_stok === "Ready Stock"
-            ? "Ready stock · siap dikemas"
-            : weatherAdjustmentDays > 0
-              ? `+${weatherAdjustmentDays} hari penyesuaian cuaca ${weatherCondition.toLowerCase()}`
-              : "Cuaca cerah · waktu pengerjaan normal"}
+          {weatherAdjustmentDays > 0
+            ? `+${weatherAdjustmentDays} hari penyesuaian cuaca hujan`
+            : `Cuaca ${String(weatherCondition).toLowerCase()} · waktu pengerjaan normal`}
         </span>
       </div>
 
@@ -240,11 +280,11 @@ export default function CheckoutForm({
         <div className="estimate-dp-panel">
           <div>
             <strong>Kewajiban Uang Muka (DP 50%)</strong>
-            <p>
-              Produksi dimulai setelah konfirmasi pembayaran DP 50%.
-            </p>
+            <p>Produksi dimulai setelah konfirmasi pembayaran DP 50%.</p>
           </div>
-          <strong className="estimate-dp-value">{formatRupiah(dp50Amount)}</strong>
+          <strong className="estimate-dp-value">
+            {formatRupiah(dp50Amount)}
+          </strong>
         </div>
         <div className="estimate-cost-remaining">
           <span>Sisa Pelunasan (Saat Barang Siap Kirim)</span>
@@ -254,6 +294,7 @@ export default function CheckoutForm({
           <div className="estimate-cart-summary">
             {normalizedCartItems.map((item) => (
               <p key={item.id_produk} className="estimate-product-summary">
+                {item.kode_motif ? `[${item.kode_motif}] ` : ""}
                 {item.nama_produk} · {item.quantity} kain ×{" "}
                 {formatRupiah(item.harga)}
               </p>
@@ -262,16 +303,19 @@ export default function CheckoutForm({
         )}
       </div>
 
-      <form onSubmit={handleCheckoutAndOpenWA} className="estimate-customer-form">
+      <form
+        onSubmit={handleCheckoutAndOpenWA}
+        className="estimate-customer-form"
+      >
         <h4>Detail Pemesan</h4>
         <div className="grid grid-cols-[5.5rem_1fr] gap-2.5">
           <label className="estimate-field">
-            <span>ID Pelanggan</span>
+            <span>ID Antrean</span>
             <input
               type="text"
               readOnly
               value={`#${customerId}`}
-              title="ID pelanggan otomatis"
+              title="ID antrean pelanggan otomatis"
               className="estimate-readonly"
             />
           </label>
@@ -289,6 +333,16 @@ export default function CheckoutForm({
           </label>
         </div>
         <label className="estimate-field">
+          <span>No. WhatsApp (Opsional)</span>
+          <input
+            type="tel"
+            maxLength={20}
+            placeholder="Contoh: 081234567890"
+            value={customerWa}
+            onChange={(event) => setCustomerWa(event.target.value)}
+          />
+        </label>
+        <label className="estimate-field">
           <span>Alamat Pengiriman *</span>
           <textarea
             required
@@ -304,7 +358,7 @@ export default function CheckoutForm({
           className="estimate-submit-button"
         >
           {isSubmitting
-            ? "Mengarahkan ke WhatsApp..."
+            ? "Memproses & Membuka WhatsApp..."
             : "Kirim Pesanan ke WhatsApp"}
         </button>
       </form>
@@ -315,17 +369,17 @@ export default function CheckoutForm({
           className="mt-4 space-y-1.5 rounded-xl border border-[#EAD6BE] bg-[#FAF6F0] p-3.5 text-xs"
         >
           <p className="font-bold text-[#3B2312]">
-            Pesanan Pelanggan #{orderResult.id_pelanggan_tercatat} (
-            {orderResult.id_pesanan}) Dicatat!
+            Pesanan {orderResult.kode_order} (Pelanggan #
+            {orderResult.id_pelanggan_tercatat}) Berhasil Dicatat!
           </p>
           <p className="text-[#5C3A21]">
-            {orderResult.local_saved
-              ? `Status: ${orderResult.mode}. Pesanan tersimpan untuk pengelola.`
-              : "Pesanan tidak dapat disimpan di browser ini. Pastikan pesan WhatsApp berhasil terkirim."}
+            Status: <strong>{orderResult.mode}</strong> · DP 50%:{" "}
+            {formatRupiah(orderResult.dp_50)} · Estimasi{" "}
+            {orderResult.estimasi_hari} hari.
           </p>
           {orderResult.api_error && (
             <p className="text-[#8E653E]">
-              Sinkronisasi backend: {orderResult.api_error}
+              Catatan sinkronisasi: {orderResult.api_error}
             </p>
           )}
           <a

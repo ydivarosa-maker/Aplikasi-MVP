@@ -2,30 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-const WEATHER_OPTIONS = [
-  {
-    value: "Cerah",
-    label: "Cerah / Kemarau",
-    detail: "Penjemuran optimal · waktu normal",
-    icon: "☀",
-    extraDays: 0,
-  },
-  {
-    value: "Berawan",
-    label: "Berawan",
-    detail: "Pengeringan dapat bertambah hingga 2 hari",
-    icon: "☁",
-    extraDays: 2,
-  },
-  {
-    value: "Hujan",
-    label: "Hujan",
-    detail: "Pengeringan dapat bertambah hingga 5 hari",
-    icon: "☂",
-    extraDays: 5,
-  },
-];
-
 const PRODUCTION_STAGES = [
   "Pola & Malam",
   "Pewarnaan",
@@ -36,10 +12,14 @@ const PRODUCTION_STAGES = [
 const formatRupiah = (value) =>
   `Rp ${Number(value || 0).toLocaleString("id-ID")}`;
 
+function formatDayName(dateStr, index) {
+  if (index === 0) return "Hari ini";
+  const date = new Date(`${dateStr}T00:00:00`);
+  return date.toLocaleDateString("id-ID", { weekday: "short" });
+}
+
 export default function WeatherCalculator({
   id,
-  isPreOrder = true,
-  selectedWeather = "Cerah",
   onWeatherChange,
   products = [],
   selectedProduct,
@@ -47,67 +27,54 @@ export default function WeatherCalculator({
   quantity = 1,
   onQuantityChange,
 }) {
-  const [liveInfo, setLiveInfo] = useState({
-    loading: true,
-    temp: null,
-    detectedCondition: null,
-    updatedAt: "",
-    isLive: false,
-  });
+  const [weatherData, setWeatherData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [lastSynced, setLastSynced] = useState("");
 
-  const fetchLivePamekasanWeather = useCallback(async () => {
-    setLiveInfo((previous) => ({ ...previous, loading: true }));
+  const fetchRealtimeWeather = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg("");
     try {
-      const endpoint =
-        "https://api.open-meteo.com/v1/forecast?latitude=-7.1568&longitude=113.4746&current=temperature_2m,weather_code&timezone=Asia%2FJakarta";
-      const response = await fetch(endpoint, { cache: "no-store" });
-      if (!response.ok) throw new Error("Gagal mengambil cuaca");
+      const response = await fetch("/api/weather", { cache: "no-store" });
+      if (!response.ok) throw new Error("Gagal memuat data cuaca");
       const data = await response.json();
 
-      const code = Number(data?.current?.weather_code ?? 0);
-      const temp = Math.round(Number(data?.current?.temperature_2m ?? 30));
-      const condition = code >= 51 ? "Hujan" : code >= 2 ? "Berawan" : "Cerah";
-      const updatedAt = new Date().toLocaleTimeString("id-ID", {
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-
-      setLiveInfo({
-        loading: false,
-        temp,
-        detectedCondition: condition,
-        updatedAt,
-        isLive: true,
-      });
-      onWeatherChange?.(condition);
+      setWeatherData(data);
+      setLastSynced(
+        new Date().toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      );
+      onWeatherChange?.(data.kondisiProduksi || "Cerah");
     } catch {
-      setLiveInfo({
-        loading: false,
-        temp: null,
-        detectedCondition: null,
-        updatedAt: "",
-        isLive: false,
-      });
+      setErrorMsg("Koneksi cuaca realtime terganggu. Menggunakan estimasi normal.");
+      onWeatherChange?.("Cerah");
+    } finally {
+      setLoading(false);
     }
   }, [onWeatherChange]);
 
   useEffect(() => {
-    fetchLivePamekasanWeather();
-  }, [fetchLivePamekasanWeather]);
+    fetchRealtimeWeather();
+  }, [fetchRealtimeWeather]);
+
+  const isHujan = weatherData?.kondisiProduksi === "Hujan";
+  const cur = weatherData?.current;
+  const daily = weatherData?.daily || [];
 
   return (
     <section
       id={id}
       className="weather-card estimate-options rounded-2xl border border-[#EAD6BE] bg-white p-5 shadow-sm sm:p-6"
-      aria-label="Pilihan batik dan estimasi cuaca"
+      aria-label="Pilihan batik dan analisis cuaca realtime"
     >
       <div className="space-y-5">
+        {/* 1. Pilihan Motif */}
         <div>
-          <label
-            htmlFor="estimate-product"
-            className="estimate-label"
-          >
-            1. Pilihan Jenis Batik & Paket
+          <label htmlFor="estimate-product" className="estimate-label">
+            1. Pilihan Motif Batik (53 Motif Baku)
           </label>
           <select
             id="estimate-product"
@@ -118,13 +85,15 @@ export default function WeatherCalculator({
             <option value="">Pilih motif batik</option>
             {products.map((product) => (
               <option key={product.id_produk} value={String(product.id_produk)}>
+                {product.kode_motif ? `[${product.kode_motif}] ` : ""}
                 {product.nama_produk} ({formatRupiah(product.harga)} / kain ·
-                dasar {product.estimasi_hari || 1} hari)
+                dasar {product.estimasi_hari || 4} hari)
               </option>
             ))}
           </select>
         </div>
 
+        {/* 2. Jumlah Pesanan */}
         <div>
           <div className="mb-2 flex items-center justify-between gap-3">
             <label htmlFor="estimate-quantity" className="estimate-label mb-0">
@@ -164,58 +133,147 @@ export default function WeatherCalculator({
           </div>
         </div>
 
+        {/* 3. Widget Cuaca Realtime (Ala Aplikasi Cuaca HP) */}
         <div>
-          <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h3 className="estimate-label mb-0">
-                3. Kondisi Cuaca Pamekasan
-              </h3>
-              <p className="mt-1 text-xs text-[#7A4F2E]">
-                {liveInfo.loading
-                  ? "Mendeteksi cuaca terkini..."
-                  : liveInfo.isLive
-                    ? `Cuaca live ${liveInfo.temp}°C · ${liveInfo.updatedAt} WIB`
-                    : "Data cuaca live tidak tersedia · pilih kondisi secara manual"}
-              </p>
-            </div>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="estimate-label mb-0">
+              3. Analisis Cuaca Realtime · Pamekasan
+            </h3>
             <button
               type="button"
-              onClick={fetchLivePamekasanWeather}
-              className="text-xs font-bold text-[#8E653E] underline-offset-2 hover:underline"
+              onClick={fetchRealtimeWeather}
+              disabled={loading}
+              className="text-xs font-bold text-[#8E653E] underline-offset-2 hover:underline disabled:opacity-50"
             >
-              Perbarui cuaca
+              {loading ? "Menyegarkan..." : "↻ Perbarui"}
             </button>
           </div>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {WEATHER_OPTIONS.map((option) => {
-              const isSelected = selectedWeather === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => onWeatherChange?.(option.value)}
-                  className={`estimate-weather-option ${
-                    isSelected ? "is-selected" : ""
-                  }`}
-                >
-                  <span className="estimate-weather-icon" aria-hidden="true">
-                    {option.icon}
-                  </span>
-                  <span>
-                    <strong>{option.label}</strong>
-                    <small>
-                      {isPreOrder && option.extraDays > 0
-                        ? `+${option.extraDays} hari penyesuaian · ${option.detail}`
-                        : option.detail}
-                    </small>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+
+          {errorMsg && !weatherData ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+              {errorMsg}
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-[#5C3A21] bg-gradient-to-br from-[#3B2312] via-[#4E2F18] to-[#6B4223] text-white shadow-md">
+              {/* Header Cuaca Saat Ini */}
+              <div className="p-4 sm:p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 text-[11px] font-semibold text-[#EAD6BE]">
+                      <span className="inline-block h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                      <span>
+                        {weatherData?.location || "Pamekasan, Madura"}
+                      </span>
+                      {lastSynced && (
+                        <span className="opacity-70">· {lastSynced} WIB</span>
+                      )}
+                    </div>
+
+                    <div className="mt-2 flex items-center gap-3">
+                      <span className="text-4xl leading-none" aria-hidden="true">
+                        {loading ? "⏳" : cur?.icon || "⛅"}
+                      </span>
+                      <div>
+                        <p className="text-3xl font-black tracking-tight leading-none">
+                          {loading ? "--" : `${cur?.temp ?? 30}°C`}
+                        </p>
+                        <p className="mt-1 text-xs font-medium text-[#EAD6BE]">
+                          {loading
+                            ? "Mengambil data satelit..."
+                            : cur?.label || "Cerah Berawan"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Badge Dampak Produksi */}
+                  <div
+                    className={`rounded-xl px-3 py-1.5 text-right text-[11px] font-bold ${isHujan
+                        ? "bg-amber-400/20 text-amber-200 border border-amber-300/40"
+                        : "bg-emerald-400/20 text-emerald-200 border border-emerald-300/40"
+                      }`}
+                  >
+                    <span className="block">
+                      {isHujan ? "🌧️ Mode Hujan (+3 Hari)" : "☀️ Penjemuran Optimal"}
+                    </span>
+                    <span className="text-[10px] font-normal opacity-90">
+                      {isHujan
+                        ? "Penjemuran kain terhambat"
+                        : "Estimasi pengerjaan normal"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Metrik Detail (Kelembapan, Peluang Hujan, Angin) */}
+                <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-black/20 p-2.5 text-center text-xs">
+                  <div>
+                    <span className="block text-[10px] text-[#EAD6BE]/80">
+                      Kelembapan
+                    </span>
+                    <strong className="font-bold">
+                      {cur?.humidity ?? "--"}%
+                    </strong>
+                  </div>
+                  <div className="border-x border-white/10">
+                    <span className="block text-[10px] text-[#EAD6BE]/80">
+                      Peluang Hujan
+                    </span>
+                    <strong className="font-bold">
+                      {cur?.rainChance ?? "--"}%
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-[#EAD6BE]/80">
+                      Angin
+                    </span>
+                    <strong className="font-bold">
+                      {cur?.windSpeed ?? "--"} km/j
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              {/* Prakiraan 5 Hari ke Depan */}
+              {daily.length > 0 && (
+                <div className="border-t border-white/10 bg-black/15 px-3 py-3 sm:px-4">
+                  <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-[#EAD6BE]/80">
+                    Prakiraan 5 Hari Sentra Produksi
+                  </p>
+                  <div className="grid grid-cols-5 gap-1.5 text-center">
+                    {daily.map((day, idx) => (
+                      <div
+                        key={day.date}
+                        className={`rounded-lg px-1.5 py-2 ${idx === 0 ? "bg-white/15" : "bg-white/5"
+                          }`}
+                      >
+                        <span className="block text-[10px] font-bold text-[#EAD6BE]">
+                          {formatDayName(day.date, idx)}
+                        </span>
+                        <span
+                          className="my-1 block text-lg leading-none"
+                          title={day.label}
+                        >
+                          {day.icon}
+                        </span>
+                        <span className="block text-[11px] font-extrabold">
+                          {day.tempMax}°{" "}
+                          <span className="font-normal opacity-65">
+                            {day.tempMin}°
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block text-[9px] text-sky-200">
+                          💧 {day.rainChance}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
+        {/* Tahapan Produksi */}
         <div className="estimate-stages">
           <p>Tahapan Produksi Transparan</p>
           <div className="estimate-stage-list">
