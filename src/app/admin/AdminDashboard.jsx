@@ -400,8 +400,15 @@ export default function AdminDashboard() {
 
   async function saveOrderStatuses(order, changes) {
     const nextPayment = changes.status_pembayaran ?? order.status_pembayaran;
-    const nextWork = changes.status_pengerjaan ?? order.status_pengerjaan;
-    const nextBackendStatus = mapToBackendStatus(nextPayment, nextWork);
+    let nextWork = changes.status_pengerjaan ?? order.status_pengerjaan;
+
+    // Jika dibatalkan, paksa juga status pembayaran untuk menghindari konflik saat dimuat ulang
+    if (nextWork === "Dibatalkan") {
+      changes.status_pembayaran = "Belum DP";
+    }
+
+    const finalPayment = changes.status_pembayaran ?? nextPayment;
+    const nextBackendStatus = mapToBackendStatus(finalPayment, nextWork);
 
     const updatedOrder = {
       ...order,
