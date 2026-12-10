@@ -18,13 +18,6 @@ import {
 } from "../../lib/localStore";
 
 const PAYMENT_STATUSES = ["Belum DP", "DP 50% Lunas", "Lunas 100%"];
-const WORK_STATUSES = [
-  "Menunggu Konfirmasi",
-  "Proses Canting & Pewarnaan",
-  "Siap Kirim",
-  "Selesai",
-  "Dibatalkan",
-];
 const money = (value) => `Rp ${Number(value || 0).toLocaleString("id-ID")}`;
 
 function normalizeProduct(product, index = 0) {
@@ -170,21 +163,6 @@ function normalizeOrder(order, index = 0) {
       order.tanggal_pesanan ??
       new Date().toISOString(),
   };
-}
-
-function mapToBackendStatus(paymentStatus, workStatus) {
-  if (workStatus === "Dibatalkan") return "Dibatalkan";
-  if (workStatus === "Selesai" || paymentStatus === "Lunas 100%") {
-    return "Selesai";
-  }
-  if (
-    paymentStatus === "DP 50% Lunas" ||
-    workStatus === "Proses Canting & Pewarnaan" ||
-    workStatus === "Siap Kirim"
-  ) {
-    return "Diproses";
-  }
-  return "Menunggu DP";
 }
 
 function mergeById(...lists) {
@@ -400,22 +378,25 @@ export default function AdminDashboard() {
 
   async function saveOrderStatuses(order, changes) {
     const nextPayment = changes.status_pembayaran ?? order.status_pembayaran;
-    let nextWork = changes.status_pengerjaan ?? order.status_pengerjaan;
 
-    // Jika dibatalkan, paksa juga status pembayaran untuk menghindari konflik saat dimuat ulang
-    if (nextWork === "Dibatalkan") {
+    // Langsung tangkap status asli backend, lupakan variabel workStatus/status_pengerjaan
+    let nextBackendStatus = changes.status_pesanan ?? order.status_pesanan;
+
+    // Jika dibatalkan, paksa juga status pembayaran kembali ke awal
+    if (nextBackendStatus === "Dibatalkan") {
       changes.status_pembayaran = "Belum DP";
     }
 
     const finalPayment = changes.status_pembayaran ?? nextPayment;
-    const nextBackendStatus = mapToBackendStatus(finalPayment, nextWork);
 
     const updatedOrder = {
       ...order,
       ...changes,
-      status_pesanan: nextBackendStatus,
+      status_pembayaran: finalPayment,
+      status_pesanan: nextBackendStatus, // Update status pesanan langsung
     };
 
+    // Update state lokal sementara
     const nextOrders = updateLocalOrder(order.id_pesanan, updatedOrder);
     if (
       !nextOrders.some(
@@ -438,6 +419,7 @@ export default function AdminDashboard() {
       return;
     }
 
+    // Kirim ke MySQL
     try {
       await updateOrderStatus(numericId, nextBackendStatus);
       setNotice(
@@ -901,17 +883,19 @@ export default function AdminDashboard() {
                     <label className="text-xs font-semibold text-[#5C3A21]">
                       Status pengerjaan
                       <select
-                        value={order.status_pengerjaan}
+                        value={order.status_pesanan} // LANGSUNG gunakan status_pesanan dari backend
                         onChange={(event) =>
                           saveOrderStatuses(order, {
-                            status_pengerjaan: event.target.value,
+                            status_pesanan: event.target.value, // Kirim perubahan langsung sebagai status_pesanan
                           })
                         }
                         className="mt-1 block w-full rounded-lg border border-[#EAD6BE] bg-white px-3 py-2 text-sm text-[#3B2312]"
                       >
-                        {WORK_STATUSES.map((status) => (
-                          <option key={status}>{status}</option>
-                        ))}
+                        {/* Value wajib bahasa Backend, Teks hitam bebas bahasa Frontend */}
+                        <option value="Menunggu DP">Menunggu Konfirmasi</option>
+                        <option value="Diproses">Proses Canting & Pewarnaan</option>
+                        <option value="Selesai">Selesai</option>
+                        <option value="Dibatalkan">Dibatalkan</option>
                       </select>
                     </label>
                   </div>

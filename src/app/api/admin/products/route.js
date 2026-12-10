@@ -9,6 +9,9 @@ export const runtime = "nodejs";
 
 const STOCK_STATUSES = new Set(["Ready Stock", "Pre-Order"]);
 
+// Menyiapkan kunci yang sama dengan backend FastAPI
+const INTERNAL_KEY = "safiranaila-internal-key-2026";
+
 async function isAdmin() {
   const cookieStore = await cookies();
   return verifyAdminSessionToken(
@@ -36,7 +39,13 @@ export async function GET() {
   }
 
   try {
-    const response = await fetch(endpoint, { cache: "no-store" });
+    const response = await fetch(endpoint, {
+      cache: "no-store",
+      headers: {
+        "X-Admin-Key": INTERNAL_KEY // Ditambahkan kunci admin
+      }
+    });
+
     if (!response.ok) {
       return NextResponse.json({ products: [], backendOnline: false });
     }
@@ -74,6 +83,7 @@ export async function POST(request) {
     estimasi_hari: Number(body?.estimasi_hari),
     deskripsi: String(body?.deskripsi || "").trim(),
   };
+
   if (
     !product.nama_produk ||
     !product.kategori ||
@@ -99,9 +109,13 @@ export async function POST(request) {
   try {
     const response = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Admin-Key": INTERNAL_KEY // Ditambahkan kunci admin
+      },
       body: JSON.stringify(product),
     });
+
     if (!response.ok) {
       return NextResponse.json(
         { error: "Backend belum menerima produk baru." },
@@ -135,6 +149,7 @@ export async function PATCH(request) {
 
   const productId = String(body?.id_produk || "").trim();
   const stock = Number(body?.stok);
+
   if (
     !productId ||
     !Number.isInteger(stock) ||
@@ -155,12 +170,16 @@ export async function PATCH(request) {
   try {
     const response = await fetch(endpoint, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Admin-Key": INTERNAL_KEY // Ditambahkan kunci admin
+      },
       body: JSON.stringify({
         stok: stock,
         status_stok: body.status_stok,
       }),
     });
+
     if (!response.ok) {
       return NextResponse.json(
         { error: "Backend belum menerima pembaruan produk." },

@@ -9,9 +9,8 @@ export const runtime = "nodejs";
 
 const PAYMENT_STATUSES = new Set(["Belum DP", "DP 50% Lunas", "Lunas 100%"]);
 const WORK_STATUSES = new Set([
-  "Menunggu Konfirmasi",
-  "Proses Canting & Pewarnaan",
-  "Siap Kirim",
+  "Menunggu DP",
+  "Diproses",
   "Selesai",
   "Dibatalkan",
 ]);
@@ -79,14 +78,14 @@ export async function PATCH(request) {
     );
   }
 
-  const orderId = String(body?.id_pesanan || "").trim();
-  const { status_pembayaran: paymentStatus, status_pengerjaan: workStatus } =
-    body || {};
-  if (
-    !orderId ||
-    !PAYMENT_STATUSES.has(paymentStatus) ||
-    !WORK_STATUSES.has(workStatus)
-  ) {
+  // 1. Ambil ID pesanan dari body atau URL
+  const orderId = String(body?.id_pesanan || request.url.split('/').pop() || "").replace('/status', '').trim();
+
+  // 2. Langsung tangkap status_pesanan yang dikirim web
+  const status_pesanan = body?.status_pesanan;
+
+  // 3. Validasi menggunakan 4 daftar status resmi FastAPI
+  if (!orderId || !WORK_STATUSES.has(status_pesanan)) {
     return NextResponse.json(
       { error: "Status atau ID pesanan tidak valid." },
       { status: 400 },
@@ -100,23 +99,15 @@ export async function PATCH(request) {
     return NextResponse.json({ backendOnline: false }, { status: 503 });
   }
 
-  const backendStatus =
-    workStatus === "Dibatalkan"
-      ? "Dibatalkan"
-      : workStatus === "Selesai"
-        ? "Selesai"
-        : paymentStatus === "Belum DP" &&
-            workStatus === "Menunggu Konfirmasi"
-          ? "Menunggu DP"
-          : "Diproses";
-
   try {
+    // 4. Kirim ke FastAPI dengan label yang benar (status_pesanan)
     const response = await fetch(endpoint, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status_pesanan: backendStatus }),
+      body: JSON.stringify({ status_pesanan: status_pesanan }),
       cache: "no-store",
     });
+
     if (!response.ok) {
       return NextResponse.json(
         { error: "Backend belum menerima pembaruan status pesanan." },
