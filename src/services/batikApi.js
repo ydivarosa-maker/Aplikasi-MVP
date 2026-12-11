@@ -1,6 +1,108 @@
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
+export const MOTIF_CATALOG = [
+  ["MTF-001", "Batik Cap Kontemporer Motif Flora dan Fauna"],
+  ["MTF-002", "Batik Cap Kontemporer (Modern) Motif Dedaunan"],
+  ["MTF-003", "Batik Cap Kontemporer (Modern) Motif Flora"],
+  ["MTF-004", "Batik Cap Kontemporer Buketan bunga dan sulur dedaunan"],
+  ["MTF-005", "Batik Cap Kontemporer Motif Daun"],
+  ["MTF-006", "Batik Cap Kontemporer Motif Daun Gugur"],
+  ["MTF-007", "Batik Cap Kontemporer Motif Daun Hijau Tua"],
+  ["MTF-008", "Batik Cap Kontemporer Motif Daun Tabur (Flora) cerah"],
+  ["MTF-009", "Batik Cap Kontemporer Motif Flora"],
+  ["MTF-010", "Batik Cap Kontemporer Motif Flora (Bunga dan Sulur)"],
+  ["MTF-011", "Batik Cap Kontemporer Motif Flora (Dedaunan Merambat) Pinggiran Pucuk Rebung (Tumpal)",],
+  ["MTF-012", "Batik Cap Kontemporer Motif Flora (Tangkai Daun Bercabang dan Taburan Daun)"],
+  ["MTF-013", "Batik Cap Kontemporer Motif Flora (Tumbuhan Merambat & Taburan Daun)",],
+  ["MTF-014", "Batik Cap Kontemporer Motif Flora (Tumbuhan Merambat / Sulur Bunga)",],
+  ["MTF-015", "Batik Cap Kontemporer Motif Flora (daun menjari/pepaya dan taburan daun oval)",],
+  ["MTF-016", "Batik Cap Kontemporer Motif Flora (daun tabur)"],
+  ["MTF-017", "Batik Cap Kontemporer Motif Flora (sulur ranting dan dedaunan)"],
+  ["MTF-018", "Batik Cap Kontemporer Motif Flora (taburan daun dan isen-isen ukel/pusaran)",],
+  [
+    "MTF-019",
+    "Batik Cap Kontemporer Motif Flora (taburan daun majemuk dan daun tunggal)",
+  ],
+  [
+    "MTF-020",
+    "Batik Cap Kontemporer Motif Flora (tangkai daun bercabang dan taburan daun oval kecil)",
+  ],
+  [
+    "MTF-021",
+    "Batik Cap Kontemporer Motif Flora (tangkai kuncup bunga/buah dan daun menjari)",
+  ],
+  ["MTF-022", "Batik Cap Kontemporer Motif Flora Tabur (Bunga Kecil/Bintang)"],
+  ["MTF-023", "Batik Cap Kontemporer Motif Flora dan Sulur"],
+  [
+    "MTF-024",
+    "Batik Cap Kontemporer Motif Flora/Daun Kombinasi Tumpal Sulur Bunga",
+  ],
+  ["MTF-025", "Batik Cap Kontemporer Motif Sulur Bunga"],
+  ["MTF-026", "Batik Cap Kontemporer Motif Sulur dan Pita"],
+  [
+    "MTF-027",
+    "Batik Cap Kontemporer Motif Sulur daun dan flora di atas latar warna merah cerah",
+  ],
+  ["MTF-028", "Batik Cap Kontemporer Motif Tumpal dan Buketan (bunga)"],
+  ["MTF-029", "Batik Cap Kontemporer Motif sulur dedaunan (lung-lungan)"],
+  ["MTF-030", "Batik Cap Motif kembang rambat (flora) dan tumpal pucuk rebung"],
+  ["MTF-031", "Batik Kontemporer Cap Motif Daun Jati (atau Godong Jati)"],
+  ["MTF-032", "Batik Kontemporer Motif Flora"],
+  ["MTF-033", "Batik Cap Motif Bambu Runcing"],
+  ["MTF-034", "Batik Cap Motif Gantungan Suroboyo"],
+  ["MTF-035", "Batik Cap Motif Menara Suroboyo"],
+  ["MTF-036", "Batik Cap Motif Siola+Bambu Runcing"],
+  [
+    "MTF-037",
+    "Batik Cap Kontemporer Motif Daun Tabur dan Tumpal/pinggiran garis (lereng) sulur",
+  ],
+  [
+    "MTF-038",
+    "Batik Cap Kontemporer Motif Kontemporer Geometris (segitiga/tumpal) dan flora (daun dan sulur)",
+  ],
+  ["MTF-039", "Batik Cap Kontemporer Motif Sekar Jagad / Bunga Sulur"],
+  ["MTF-040", "Batik Cap Kontemporer Motif isen-isen dan tumpal"],
+  ["MTF-041", "Batik Cap Kontemporer Motif lereng (parang) dan bunga"],
+  ["MTF-042", "Batik Sekar Jagad"],
+  ["MTF-043", "Batik Cap Kontemporer"],
+  ["MTF-044", "Batik Kontemporer (Modern)"],
+  ["MTF-045", "Batik Cap Kontemporer Motif Aru"],
+  [
+    "MTF-046",
+    "Batik Cap Kontemporer Motif Alam Laut (ganggang/terumbu karang) dan flora",
+  ],
+  ["MTF-047", "Batik Cap Kontemporer Motif Udang Bandeng (Khas Sidoarjo)"],
+  [
+    "MTF-048",
+    "Batik Cap Kontemporer Motif tumbuhan rambat (dedaunan) bergaya pesisiran",
+  ],
+  ["MTF-049", "Batik Kontemporer Pesisiran"],
+  [
+    "MTF-050",
+    "Batik Cap Kontemporer Pesisiran Motif udang dan tumbuhan air (ganggang/rumput laut)",
+  ],
+  ["MTF-051", "Batik Cap Motif Udang"],
+  ["MTF-052", "Batik Cap Motif Udang Bandeng"],
+  ["MTF-053", "Batik Pesisir Kontemporer"],
+].map(([kode_motif, nama_produk]) => ({
+  id_produk: Number(kode_motif.slice(-3)),
+  kode_motif,
+  nama_produk,
+  nama_motif: nama_produk,
+  kategori: "Motif Batik",
+  harga: null,
+  stok: null,
+  status_stok: "Data katalog",
+  estimasi_hari: null,
+  estimasi_dasar_hari: null,
+  skor_spk: null,
+  peringkat_spk: Number(kode_motif.slice(-3)),
+  rekomendasi_konsumen: null,
+  deskripsi: "Terdaftar dalam katalog motif batik baku.",
+  catalog_only: true,
+}));
+
 export const FALLBACK_PRODUCTS = [
   {
     id_produk: 23,
@@ -150,6 +252,12 @@ function normalizeProduct(product, index) {
       product.kode_motif ?? `MTF-${String(index + 1).padStart(3, "0")}`,
     nama_produk: nama,
     nama_motif: nama,
+    gambar_url:
+      product.gambar_url ??
+      product.image_url ??
+      product.foto_url ??
+      product.image ??
+      null,
     kategori: kategori,
     kategori_motif: kategori,
     jenis_batik: jenis,

@@ -5,10 +5,63 @@ import {
   fetchAllProducts,
   checkBackendHealth,
   FALLBACK_PRODUCTS,
+  MOTIF_CATALOG,
 } from "../services/batikApi";
 import WeatherCalculator from "../components/WeatherCalculator";
 import CheckoutForm from "../components/CheckoutForm";
 import { readLocalProducts } from "../lib/localStore";
+
+function ProductArtwork({ product, index, isTop10 }) {
+  const imageFromApi =
+    product.gambar_url ||
+    product.image_url ||
+    product.foto_url ||
+    product.image;
+  const motifCode = String(product.kode_motif || "").replace(
+    /[^a-zA-Z0-9_-]/g,
+    "",
+  );
+  const imageSrc =
+    imageFromApi || (motifCode ? `/images/batik/${motifCode}.jpg` : "");
+  const [failedImageSrc, setFailedImageSrc] = useState("");
+  const showImage = Boolean(imageSrc) && failedImageSrc !== imageSrc;
+
+  return (
+    <div
+      className={`product-artwork product-artwork-${index % 4} ${
+        showImage ? "product-artwork-has-photo" : ""
+      }`}
+    >
+      {showImage && (
+        <img
+          className="product-photo"
+          src={imageSrc}
+          alt={product.nama_produk}
+          loading="lazy"
+          onError={() => setFailedImageSrc(imageSrc)}
+        />
+      )}
+      <span
+        className={`product-tag ${
+          isTop10 ? "product-tag-ready" : "product-tag-preorder"
+        }`}
+      >
+        {isTop10
+          ? `Top #${product.peringkat_spk} SPK`
+          : product.rekomendasi_konsumen || product.status_stok}
+      </span>
+      {!showImage && (
+        <span className="product-artwork-emblem" aria-hidden="true">
+          ✦
+        </span>
+      )}
+      <span className="product-artwork-category">
+        {product.kode_motif}
+        {!product.catalog_only && ` · ${product.kategori}`}
+      </span>
+    </div>
+  );
+}
 
 export default function HomePage() {
   const [products, setProducts] = useState(FALLBACK_PRODUCTS);
@@ -74,17 +127,39 @@ export default function HomePage() {
         urutkan: "spk",
       });
 
-      if (isLive) {
-        setProducts(fetchedList);
-      } else {
-        const mergedProducts = new Map(
-          fetchedList.map((product) => [String(product.id_produk), product]),
+      const mergedProducts = new Map(
+        MOTIF_CATALOG.map((product) => [product.kode_motif, product]),
+      );
+      const mergeProduct = (product) => {
+        const key = String(
+          product.kode_motif || `ID-${product.id_produk}`,
         );
-        readLocalProducts().forEach((product) => {
-          mergedProducts.set(String(product.id_produk), product);
+        mergedProducts.set(key, {
+          ...mergedProducts.get(key),
+          ...product,
+          catalog_only: false,
         });
-        setProducts([...mergedProducts.values()]);
+      };
+      fetchedList.forEach(mergeProduct);
+
+      if (!isLive) {
+        readLocalProducts().forEach((product) => {
+          mergeProduct(product);
+        });
       }
+
+      const completeCatalog = [...mergedProducts.values()].sort((a, b) => {
+        if (a.catalog_only !== b.catalog_only) {
+          return a.catalog_only ? 1 : -1;
+        }
+        if (!a.catalog_only) {
+          const rankDifference =
+            Number(a.peringkat_spk) - Number(b.peringkat_spk);
+          if (rankDifference) return rankDifference;
+        }
+        return a.kode_motif.localeCompare(b.kode_motif);
+      });
+      setProducts(completeCatalog);
     }
     loadInitialData();
   }, []);
@@ -132,10 +207,10 @@ export default function HomePage() {
     );
     const nextCart = existing
       ? cartItems.map((item) =>
-        String(item.id_produk) === String(product.id_produk)
-          ? { ...item, quantity: Number(item.quantity || 1) + 1 }
-          : item,
-      )
+          String(item.id_produk) === String(product.id_produk)
+            ? { ...item, quantity: Number(item.quantity || 1) + 1 }
+            : item,
+        )
       : [...cartItems, { ...product, quantity: 1 }];
     saveCart(nextCart);
     setSelectedProduct(product);
@@ -210,9 +285,15 @@ export default function HomePage() {
     const q = searchQuery.trim().toLowerCase();
     const matchSearch =
       !q ||
-      String(p.nama_produk || "").toLowerCase().includes(q) ||
-      String(p.kode_motif || "").toLowerCase().includes(q) ||
-      String(p.kategori || "").toLowerCase().includes(q);
+      String(p.nama_produk || "")
+        .toLowerCase()
+        .includes(q) ||
+      String(p.kode_motif || "")
+        .toLowerCase()
+        .includes(q) ||
+      String(p.kategori || "")
+        .toLowerCase()
+        .includes(q);
     return matchRekomendasi && matchSearch;
   });
 
@@ -320,7 +401,9 @@ export default function HomePage() {
             <a
               href="#beranda"
               className={activeNavItem === "beranda" ? "nav-active" : ""}
-              aria-current={activeNavItem === "beranda" ? "location" : undefined}
+              aria-current={
+                activeNavItem === "beranda" ? "location" : undefined
+              }
               onClick={() => handleNavigation("beranda")}
             >
               Beranda
@@ -328,7 +411,9 @@ export default function HomePage() {
             <a
               href="#katalog-section"
               className={activeNavItem === "katalog" ? "nav-active" : ""}
-              aria-current={activeNavItem === "katalog" ? "location" : undefined}
+              aria-current={
+                activeNavItem === "katalog" ? "location" : undefined
+              }
               onClick={() => handleNavigation("katalog")}
             >
               Katalog
@@ -352,10 +437,7 @@ export default function HomePage() {
             </button>
           </div>
           <details className="admin-account-menu">
-            <summary
-              aria-label="Menu login pengelola"
-              title="Login pengelola"
-            >
+            <summary aria-label="Menu login pengelola" title="Login pengelola">
               <svg
                 aria-hidden="true"
                 viewBox="0 0 24 24"
@@ -430,7 +512,9 @@ export default function HomePage() {
               alt="Perajin sedang membuat batik cap di rumah produksi"
               className="artisan-photo"
             />
-            <span className="artwork-caption">Proses Batik Cap · Pamekasan</span>
+            <span className="artwork-caption">
+              Proses Batik Cap · Pamekasan
+            </span>
           </div>
           <div className="artisan-details">
             <p>
@@ -458,7 +542,9 @@ export default function HomePage() {
         <section id="katalog-section" className="catalog-section">
           <div className="section-heading catalog-section-heading">
             <div>
-              <span className="eyebrow">01 • Katalog & Rekomendasi SPK SAW</span>
+              <span className="eyebrow">
+                01 • Katalog & Rekomendasi SPK SAW
+              </span>
               <h2>Pilihan Motif Produksi Batik</h2>
             </div>
             <p>
@@ -470,8 +556,9 @@ export default function HomePage() {
           <div className="catalog-toolbar flex flex-wrap items-center justify-between gap-3">
             <p className="flex items-center gap-2">
               <span
-                className={`inline-block w-2 h-2 rounded-full ${isBackendOnline ? "bg-emerald-500" : "bg-amber-500"
-                  }`}
+                className={`inline-block w-2 h-2 rounded-full ${
+                  isBackendOnline ? "bg-emerald-500" : "bg-amber-500"
+                }`}
               />
               <span>
                 {isBackendOnline
@@ -480,7 +567,8 @@ export default function HomePage() {
               </span>
               <span className="opacity-50">|</span>
               <span>
-                Antrean: <strong>Pelanggan #{isHydrated ? nextCustomerId : 1}</strong>
+                Antrean:{" "}
+                <strong>Pelanggan #{isHydrated ? nextCustomerId : 1}</strong>
               </span>
             </p>
 
@@ -492,7 +580,10 @@ export default function HomePage() {
                 placeholder="Cari motif / kode (MTF)..."
                 className="px-3 py-1.5 text-xs rounded-lg border border-[#D8C2A8] bg-white text-[#3B2312] focus:outline-none focus:border-[#8E653E]"
               />
-              <div className="catalog-filters" aria-label="Filter rekomendasi SPK">
+              <div
+                className="catalog-filters"
+                aria-label="Filter rekomendasi SPK"
+              >
                 {filterTabs.map((tab) => (
                   <button
                     key={tab.value}
@@ -527,108 +618,106 @@ export default function HomePage() {
                   key={product.id_produk}
                   className={`catalog-card ${isSelected ? "catalog-card-selected" : ""}`}
                 >
-                  <div className={`product-artwork product-artwork-${idx % 4}`}>
-                    <span
-                      className={`product-tag ${isTop10 ? "product-tag-ready" : "product-tag-preorder"
-                        }`}
-                    >
-                      {isTop10
-                        ? `Top #${product.peringkat_spk} SPK`
-                        : product.rekomendasi_konsumen || product.status_stok}
-                    </span>
-                    <span className="product-artwork-emblem" aria-hidden="true">
-                      ✦
-                    </span>
-                    <span className="product-artwork-category">
-                      {product.kode_motif} · {product.kategori}
-                    </span>
-                  </div>
+                  <ProductArtwork
+                    product={product}
+                    index={idx}
+                    isTop10={isTop10}
+                  />
                   <div className="product-details">
                     <div className="product-heading">
                       <h3>{product.nama_produk}</h3>
                     </div>
-                    <p>{product.deskripsi}</p>
-                    <div className="product-specs">
-                      <div>
-                        <span>Estimasi dasar</span>
-                        <strong>
-                          {Number(product.estimasi_hari) || 4} hari kerja
-                        </strong>
-                      </div>
-                      <div>
-                        <span>Skor SPK / Stok</span>
-                        <strong>
-                          {product.skor_spk != null
-                            ? `${product.skor_spk.toFixed(3)} · `
-                            : ""}
-                          {product.stok} kain
-                        </strong>
-                      </div>
-                    </div>
-                    <div className="product-price-row">
-                      <span>Harga per kain</span>
-                      <strong>
-                        Rp {Number(product.harga).toLocaleString("id-ID")}
-                      </strong>
-                    </div>
-                    <div className="product-purchase-actions">
-                      <button
-                        type="button"
-                        onClick={() => handleAddToCart(product)}
-                        className="product-cart-button"
-                        aria-label={`Tambahkan ${product.nama_produk} ke keranjang`}
-                        title="Tambah ke Keranjang"
-                      >
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                        >
-                          <path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 1.9-1.4L22 8H6" />
-                          <circle cx="10" cy="20" r="1" />
-                          <circle cx="18" cy="20" r="1" />
-                          <path d="M15 5v6m-3-3h6" />
-                        </svg>
-                      </button>
-                      <div className="product-buy-action-group">
-                        <button
-                          type="button"
-                          onClick={() => handleBuyNow(product)}
-                          className="product-buy-now-button"
-                        >
-                          <strong>Beli sekarang</strong>
-                          <span>Lanjut checkout · DP 50%</span>
-                        </button>
-                        <div
-                          className="product-quantity-control"
-                          aria-label={`Jumlah ${product.nama_produk} di keranjang`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleCartQuantityChange(
-                                product.id_produk,
-                                Number(itemQuantity) - 1,
-                              )
-                            }
-                            disabled={itemQuantity === 0}
-                            aria-label={`Kurangi jumlah ${product.nama_produk}`}
-                          >
-                            −
-                          </button>
-                          <span aria-live="polite">{itemQuantity}</span>
+                    {product.catalog_only ? (
+                      <p className="product-catalog-note">
+                        Data motif terdaftar. Harga, stok, dan informasi SPK
+                        belum tersedia.
+                      </p>
+                    ) : (
+                      <>
+                        <p>{product.deskripsi}</p>
+                        <div className="product-specs">
+                          <div>
+                            <span>Estimasi dasar</span>
+                            <strong>
+                              {Number(product.estimasi_hari) || 4} hari kerja
+                            </strong>
+                          </div>
+                          <div>
+                            <span>Skor SPK / Stok</span>
+                            <strong>
+                              {product.skor_spk != null
+                                ? `${product.skor_spk.toFixed(3)} · `
+                                : ""}
+                              {product.stok} kain
+                            </strong>
+                          </div>
+                        </div>
+                        <div className="product-price-row">
+                          <span>Harga per kain</span>
+                          <strong>
+                            Rp {Number(product.harga).toLocaleString("id-ID")}
+                          </strong>
+                        </div>
+                        <div className="product-purchase-actions">
                           <button
                             type="button"
                             onClick={() => handleAddToCart(product)}
-                            aria-label={`Tambah jumlah ${product.nama_produk}`}
+                            className="product-cart-button"
+                            aria-label={`Tambahkan ${product.nama_produk} ke keranjang`}
+                            title="Tambah ke Keranjang"
                           >
-                            +
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                            >
+                              <path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 1.9-1.4L22 8H6" />
+                              <circle cx="10" cy="20" r="1" />
+                              <circle cx="18" cy="20" r="1" />
+                              <path d="M15 5v6m-3-3h6" />
+                            </svg>
                           </button>
+                          <div className="product-buy-action-group">
+                            <button
+                              type="button"
+                              onClick={() => handleBuyNow(product)}
+                              className="product-buy-now-button"
+                            >
+                              <strong>Beli sekarang</strong>
+                              <span>Lanjut checkout · DP 50%</span>
+                            </button>
+                            <div
+                              className="product-quantity-control"
+                              aria-label={`Jumlah ${product.nama_produk} di keranjang`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleCartQuantityChange(
+                                    product.id_produk,
+                                    Number(itemQuantity) - 1,
+                                  )
+                                }
+                                disabled={itemQuantity === 0}
+                                aria-label={`Kurangi jumlah ${product.nama_produk}`}
+                              >
+                                −
+                              </button>
+                              <span aria-live="polite">{itemQuantity}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleAddToCart(product)}
+                                aria-label={`Tambah jumlah ${product.nama_produk}`}
+                              >
+                                +
+                              </button>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </div>
+                      </>
+                    )}
                   </div>
                 </article>
               );
