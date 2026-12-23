@@ -25,8 +25,8 @@ export default function CheckoutForm({
   const [orderResult, setOrderResult] = useState(null);
   const [waUrl, setWaUrl] = useState("");
 
-  // Nomor fallback jika backend sedang offline (ganti ke nomor tim saat testing)
-  const ADMIN_WA_NUMBER = "6285935019673";
+  // Nomor WhatsApp pengelola untuk fallback saat backend offline.
+  const ADMIN_WA_NUMBER = "6285104017188";
 
   const normalizedCartItems =
     cartItems.length > 0

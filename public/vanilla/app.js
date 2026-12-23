@@ -1,4 +1,4 @@
-const ADMIN_WHATSAPP = "6285935019673";
+const ADMIN_WHATSAPP = "6285104017188";
 const FILTERS = [
   { id: "all", label: "Semua Batik Cap" },
   { id: "classic", label: "Motif Klasik Sogan" },

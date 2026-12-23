@@ -308,7 +308,7 @@ export default function HomePage() {
     String(weatherCondition).toLowerCase() === "hujan" ? 3 : 0;
   const totalEstimatedDays = maxCartDays + extraWeatherDays;
 
-  const consultationWaUrl = `https://api.whatsapp.com/send?phone=6285032125532&text=${encodeURIComponent(
+  const consultationWaUrl = `https://api.whatsapp.com/send?phone=6285104017188&text=${encodeURIComponent(
     "Halo Bu Sofiya (Safiranaila Batik), saya ingin berkonsultasi mengenai pemesanan kain Batik Cap Pamekasan.",
   )}`;
 
