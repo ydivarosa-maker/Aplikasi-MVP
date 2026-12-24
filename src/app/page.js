@@ -765,8 +765,14 @@ export default function HomePage() {
         rel="noopener noreferrer"
         className="consultation-link fixed bottom-20 sm:bottom-5 right-4 sm:right-5 z-40 flex items-center gap-3 bg-white border border-[#EAD6BE] shadow-xl rounded-2xl px-4 py-2.5 hover:scale-[1.02] transition"
       >
-        <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-base shadow-sm">
-          💬
+        <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="w-5 h-5 fill-current"
+          >
+            <path d="M12.04 2a9.9 9.9 0 0 0-8.48 15.02L2 22l5.13-1.52A9.9 9.9 0 1 0 12.04 2Zm0 17.99a8.05 8.05 0 0 1-4.1-1.12l-.3-.18-3.05.9.92-2.97-.2-.31a8.08 8.08 0 1 1 6.73 3.68Zm4.43-6.05c-.24-.12-1.43-.7-1.65-.78-.22-.08-.38-.12-.54.12-.16.24-.62.78-.76.94-.14.16-.28.18-.52.06-.24-.12-1.02-.38-1.94-1.2-.72-.64-1.21-1.44-1.35-1.68-.14-.24-.02-.37.1-.49.11-.1.24-.28.36-.42.12-.14.16-.24.24-.4.08-.16.04-.3-.02-.42-.06-.12-.54-1.3-.74-1.78-.2-.47-.4-.4-.54-.41h-.46c-.16 0-.42.06-.64.3-.22.24-.84.82-.84 2s.86 2.32.98 2.48c.12.16 1.7 2.6 4.12 3.64.58.25 1.03.4 1.38.51.58.18 1.1.16 1.52.1.46-.07 1.43-.58 1.63-1.14.2-.56.2-1.04.14-1.14-.06-.1-.22-.16-.46-.28Z" />
+          </svg>
         </div>
         <div className="pr-1">
           <span className="block text-[9px] font-bold uppercase tracking-wider text-[#8E653E]">
