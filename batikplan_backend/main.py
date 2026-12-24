@@ -797,7 +797,7 @@ def generate_wa_link(id_pesanan: int):
         )
 
         pesan_encoded = urllib.parse.quote(pesan_teks)
-        nomor_umkm = "6285932125532"  # Ganti dengan nomor WhatsApp asli UMKM Safiranaila
+        nomor_umkm = "6285104017188"
         link_wa = f"https://wa.me/{nomor_umkm}?text={pesan_encoded}"
 
         return {
